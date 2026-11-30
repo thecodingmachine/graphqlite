@@ -263,6 +263,8 @@ query {
 }
 ```
 
+To give API consumers a different reason than the PHP one, or to deprecate a field without a PHP deprecation, use the [`#[Deprecated]` attribute](directives.md#deprecated).
+
 ## Promise mapping
 
 You can defer execution of fields by returning a `Closure`. To specify the field type, add a `@return` PHPDoc annotation

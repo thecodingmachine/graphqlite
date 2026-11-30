@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!-- Psalm only runs as the security scan (taint analysis). PHPStan handles type checks. -->
+<psalm
+    errorLevel="8"
+    findUnusedCode="false"
+    findUnusedBaselineEntry="false"
+    ensureOverrideAttribute="false"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="src"/>
+        <ignoreFiles>
+            <directory name="vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <!-- Only exists in phpdocumentor/type-resolver 1. Both versions are supported. -->
+        <UndefinedClass>
+            <errorLevel type="suppress">
+                <referencedClass name="phpDocumentor\Reflection\Types\Collection"/>
+            </errorLevel>
+        </UndefinedClass>
+        <!-- Docblock says array, native type is iterable. -->
+        <NoValue>
+            <errorLevel type="suppress">
+                <file name="src/AggregateQueryProvider.php"/>
+            </errorLevel>
+        </NoValue>
+    </issueHandlers>
+</psalm>
