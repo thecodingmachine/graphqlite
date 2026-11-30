@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Controllers;
+namespace TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Controllers;
 
 use TheCodingMachine\GraphQLite\Annotations\Query;
-use TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Directives\UppercaseDirective;
-use TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Inputs\OneOfLookup;
-use TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Inputs\WidgetLookup;
-use TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Models\Widget;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives\UppercaseDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Inputs\OneOfLookup;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Inputs\WidgetLookup;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Models\Widget;
 
 final class WidgetController
 {

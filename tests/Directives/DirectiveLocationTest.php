@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
 use PHPUnit\Framework\TestCase;
+use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
 
 final class DirectiveLocationTest extends TestCase
 {

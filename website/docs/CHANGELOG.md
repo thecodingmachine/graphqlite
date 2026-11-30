@@ -20,6 +20,16 @@ sidebar_label: Changelog
   field name. **Migration**: if a `#[Field]`/`#[SourceField]` method relied on the old behavior (for
   example `issue()` exposing a field named `sue`), set an explicit field name with `#[Field(name:)]`
   or the source field's `name`.
+- Description metadata is rendered as a Markdown list after a blank line, so the `#[Cost]` text in
+  introspection and printed schemas changes from `Cost: complexity = ...` on its own line to the list item
+  `- Cost: complexity = ...`. **Migration**: update anything that parses or snapshots field descriptions.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
+- An omitted input field typed `T|null|Undefined` without a PHP default now resolves to `Undefined::VALUE`
+  instead of `null`, and no longer prints a `= null` default in the schema. A constructor parameter or
+  property without a PHP default gets `Undefined::VALUE` too, instead of being left unset, unless the
+  constructor already assigned the property. **Migration**: code that treated `null` as "not sent" for such
+  a field should compare against `Undefined::VALUE`.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
 
 ### New Features
 
@@ -35,11 +45,36 @@ sidebar_label: Changelog
 - [#822 Accept PHP callables as `#[Security]` rules](https://github.com/thecodingmachine/graphqlite/pull/822)
   @oojacoboo, alongside the existing expression form, with access to the field context and custom
   refusal messages.
+- Arguments and input fields typed `T|Undefined` now say in their GraphQL description that they may be
+  omitted and whether null is accepted ("May be omitted; null is not accepted." or "May be omitted; null is
+  accepted."), since GraphQL types can't express it. Disable with
+  `SchemaFactory::setUndefinedDescriptionsEnabled(false)`.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
+- Field and input field middlewares add description metadata as list items with
+  `withAddedDescriptionItem()`. `QueryFieldDescriptor::withAddedDescriptionLines()` is deprecated in favor of
+  it.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
+- Supports `phpdocumentor/reflection-docblock` 6 and `phpdocumentor/type-resolver` 2 alongside 5 and 1, so GraphQLite
+  installs next to packages that already require them. Generic iterables such as `\ArrayObject<int, User>` map to
+  lists with both type-resolver versions. @timtheisinger
 
 ### Bug Fixes
 
 - [#819 Fix undefined array input type](https://github.com/thecodingmachine/graphqlite/pull/819)
   @michael-georgiadis
+- An explicit `null` sent for an argument or input field typed `T|Undefined` (without `null`) is now
+  refused with a client error naming it, instead of failing with a `TypeError`.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
+- [#793](https://github.com/thecodingmachine/graphqlite/pull/793) Argument `@param` descriptions no longer
+  reach the schema when `SchemaFactory::setDocblockDescriptionsEnabled(false)` is set.
+  ([#838](https://github.com/thecodingmachine/graphqlite/pull/838)) @oojacoboo
+- `Psr15GraphQLMiddlewareBuilder::limitQueryComplexity()` no longer turns invalid variables into a single joined
+  error without locations. GraphQLite now requires `webonyx/graphql-php` 15.38.3, whose `QueryComplexity` rule
+  reports each invalid variable with its own located error.
+  ([#839](https://github.com/thecodingmachine/graphqlite/pull/839)) @oojacoboo
+- A `#[Prefetch]` field selected twice on the same object with different arguments (two aliases) no longer
+  returns the first alias's prefetch result for both. `PrefetchBuffer` stores results per source and argument
+  set; its result methods take the arguments and `ResolveInfo` as optional trailing parameters. @oojacoboo
 
 ## >8.0.0
 

@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
 use GraphQL\Type\Definition\Directive as WebonyxDirective;
 use GraphQL\Type\Definition\NonNull;
 use GraphQL\Type\Definition\StringType;
 use PHPUnit\Framework\TestCase;
+use TheCodingMachine\GraphQLite\Directives\DirectiveResolver;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\InternalFieldDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid\UnsupportedArgumentTypeDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\NoteFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\InternalFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnsupportedArgumentTypeDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\NoteFieldDirective;
 
 final class DirectiveResolverTest extends TestCase
 {

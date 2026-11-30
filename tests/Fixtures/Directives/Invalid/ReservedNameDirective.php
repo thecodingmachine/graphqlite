@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid;
+namespace TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid;
 
 use Attribute;
 use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;

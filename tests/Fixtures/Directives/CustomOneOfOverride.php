@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Fixtures\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Fixtures\Directives;
 
 use Attribute;
 use TheCodingMachine\GraphQLite\Directives\BehavioralInputObjectTypeDirective;

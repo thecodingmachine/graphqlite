@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
 use GraphQL\Type\Definition\Directive as WebonyxDirective;
 use PHPUnit\Framework\TestCase;
@@ -12,16 +12,17 @@ use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\AnnotationReader;
 use TheCodingMachine\GraphQLite\Directives\BuiltIn\Deprecated;
 use TheCodingMachine\GraphQLite\Directives\BuiltIn\OneOf;
+use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
 use TheCodingMachine\GraphQLite\Directives\Discovery\DirectiveClassFinder;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Discovery\Cache\HardClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\InternalFieldDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid\ReservedNameDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid\WebonyxReservedNameDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\MisusedOneOfOnType;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\NoteFieldDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\RevisionInputObjectDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\InternalFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ReservedNameDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\WebonyxReservedNameDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\MisusedOneOfOnType;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\NoteFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\RevisionInputObjectDirective;
 
 use function array_map;
 

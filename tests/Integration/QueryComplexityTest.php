@@ -1,6 +1,6 @@
 <?php
 
-namespace TheCodingMachine\GraphQLite\Integration;
+namespace TheCodingMachine\GraphQLite\Tests\Integration;
 
 use GraphQL\Error\DebugFlag;
 use GraphQL\GraphQL;
@@ -57,6 +57,34 @@ class QueryComplexityTest extends IntegrationTestCase
         );
 
         $this->assertSame('Max query complexity should be 5 but got 60.', $result->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'][0]['message']);
+    }
+
+    public function testInvalidVariableIsRefusedWithItsLocation(): void
+    {
+        $schema = $this->mainContainer->get(Schema::class);
+        assert($schema instanceof Schema);
+
+        $result = GraphQL::executeQuery(
+            $schema,
+            <<<'GRAPHQL'
+                query ($take: Int) {
+                    articles(take: $take) {
+                        title
+                    }
+                }
+            GRAPHQL,
+            variableValues: ['take' => 'many'],
+            validationRules: [
+                ...DocumentValidator::allRules(),
+                new QueryComplexity(60),
+            ]
+        );
+
+        $errors = $result->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'];
+
+        $this->assertCount(1, $errors);
+        $this->assertSame('Variable "$take" got invalid value "many"; Int cannot represent non-integer value: "many"', $errors[0]['message']);
+        $this->assertSame([['line' => 1, 'column' => 12]], $errors[0]['locations']);
     }
 
     #[DataProvider('calculatesCorrectQueryCostProvider')]
@@ -172,7 +200,7 @@ class QueryComplexityTest extends IntegrationTestCase
     public static function reportsQueryCostInIntrospectionProvider(): iterable
     {
         yield [
-            "\nCost: complexity = 5, multipliers = [take], defaultMultiplier = 500",
+            "- Cost: complexity = 5, multipliers = [take], defaultMultiplier = 500",
             'Query',
             'articles',
         ];
@@ -184,13 +212,13 @@ class QueryComplexityTest extends IntegrationTestCase
         ];
 
         yield [
-            "\nCost: complexity = 5, multipliers = [], defaultMultiplier = null",
+            "- Cost: complexity = 5, multipliers = [], defaultMultiplier = null",
             'Post',
             'comment',
         ];
 
         yield [
-            "\nCost: complexity = 3, multipliers = [], defaultMultiplier = null",
+            "- Cost: complexity = 3, multipliers = [], defaultMultiplier = null",
             'Post',
             'author',
         ];

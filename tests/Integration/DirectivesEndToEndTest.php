@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Integration;
+namespace TheCodingMachine\GraphQLite\Tests\Integration;
 
 use GraphQL\GraphQL;
 use GraphQL\Language\AST\DirectiveNode;
@@ -35,7 +35,7 @@ final class DirectivesEndToEndTest extends TestCase
         $cache = new Psr16Cache(new ArrayAdapter());
         $factory = new SchemaFactory($cache, new BasicAutoWiringContainer(new EmptyContainer()));
         $factory->prodMode();
-        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Fixtures\\DirectivesIntegration');
+        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Tests\\Fixtures\\DirectivesIntegration');
 
         return $factory->createSchema();
     }

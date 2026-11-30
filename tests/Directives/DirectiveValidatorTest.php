@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
 use PHPUnit\Framework\TestCase;
+use TheCodingMachine\GraphQLite\Directives\DirectiveValidator;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid\InterfaceWithoutLocationDirective;
-use TheCodingMachine\GraphQLite\Fixtures\Directives\Invalid\MissingPhpTargetDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\InterfaceWithoutLocationDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\MissingPhpTargetDirective;
 
 final class DirectiveValidatorTest extends TestCase
 {

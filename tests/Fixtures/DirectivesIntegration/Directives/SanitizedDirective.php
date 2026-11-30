@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TheCodingMachine\GraphQLite\Fixtures\DirectivesIntegration\Directives;
+namespace TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives;
 
 use Attribute;
 use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;

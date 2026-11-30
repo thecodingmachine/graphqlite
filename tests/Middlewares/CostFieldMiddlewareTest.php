@@ -1,13 +1,16 @@
 <?php
 
-namespace TheCodingMachine\GraphQLite\Middlewares;
+namespace TheCodingMachine\GraphQLite\Tests\Middlewares;
 
 use GraphQL\Type\Definition\FieldDefinition;
 use GraphQL\Type\Definition\Type;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\Version;
-use TheCodingMachine\GraphQLite\AbstractQueryProvider;
+use TheCodingMachine\GraphQLite\Middlewares\CostFieldMiddleware;
+use TheCodingMachine\GraphQLite\Middlewares\FieldHandlerInterface;
+use TheCodingMachine\GraphQLite\Middlewares\ServiceResolver;
+use TheCodingMachine\GraphQLite\Tests\AbstractQueryProvider;
 use TheCodingMachine\GraphQLite\Annotations\Cost;
 use TheCodingMachine\GraphQLite\Annotations\Exceptions\IncompatibleAnnotationsException;
 use TheCodingMachine\GraphQLite\Annotations\FailWith;
@@ -96,7 +99,7 @@ class CostFieldMiddlewareTest extends TestCase
         $queryFieldDescriptor->method('getMiddlewareAnnotations')
             ->willReturn(new MiddlewareAnnotations([$cost]));
         $queryFieldDescriptor->expects($this->once())
-            ->method('withAddedDescriptionLines')
+            ->method('withAddedDescriptionItem')
             ->with($expectedDescription)
             ->willReturnSelf();
 
@@ -106,17 +109,17 @@ class CostFieldMiddlewareTest extends TestCase
     public static function addsCostInDescriptionProvider(): iterable
     {
         yield [
-            "\nCost: complexity = 1, multipliers = [], defaultMultiplier = null",
+            "Cost: complexity = 1, multipliers = [], defaultMultiplier = null",
             new Cost(),
         ];
 
         yield [
-            "\nCost: complexity = 5, multipliers = [take], defaultMultiplier = 500",
+            "Cost: complexity = 5, multipliers = [take], defaultMultiplier = 500",
             new Cost(complexity: 5, multipliers: ['take'], defaultMultiplier: 500)
         ];
 
         yield [
-            "\nCost: complexity = 5, multipliers = [take, null], defaultMultiplier = null",
+            "Cost: complexity = 5, multipliers = [take, null], defaultMultiplier = null",
             new Cost(complexity: 5, multipliers: ['take', 'null'], defaultMultiplier: null)
         ];
     }
