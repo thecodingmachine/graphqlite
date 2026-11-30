@@ -83,7 +83,7 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
     {
         return new self(sprintf(
             'Directive "%s" constructor parameter "$%s" cannot be mapped to a GraphQL input type: %s. ' .
-            'Supported types are scalars (string, int, float, bool), backed enums, and arrays/lists of those.',
+            'Supported types are string, int, float and bool (optionally nullable).',
             $directiveClass,
             $parameterName,
             $reason,

@@ -16,6 +16,7 @@
       "subscriptions",
       "type-mapping",
       "descriptions",
+      "directives",
       "autowiring",
       "extend-type",
       "external-type-declaration",

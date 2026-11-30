@@ -4,6 +4,18 @@ title: Changelog
 sidebar_label: Changelog
 ---
 
+## Unreleased
+
+### New Features
+
+- Custom directives: declare a GraphQL directive as a PHP attribute class and apply it to types,
+  fields, input types and input fields. Directive classes are discovered in the namespaces passed to
+  `addNamespace()`, so there is nothing to register. Metadata directives are attached to the schema
+  elements' `astNode`; behavioral directives can wrap resolvers or change the built types. The
+  built-in `#[Deprecated]` and `#[OneOf]` attributes are now documented as well. See
+  [Directives](directives.md).
+  ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
+
 ## 8.4.0
 
 ### Breaking Changes
