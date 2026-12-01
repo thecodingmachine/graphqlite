@@ -44,7 +44,7 @@ final class AttributeTargetValidator
             ],
             DirectiveLocation::OBJECT => [Attribute::TARGET_CLASS => 'TARGET_CLASS'],
             DirectiveLocation::INPUT_OBJECT => [Attribute::TARGET_CLASS => 'TARGET_CLASS'],
-            // No apply hooks for the other locations yet.
+            // InterfaceLocationValidator, run first, lets another location through only on a builtIn: true directive.
             default => [],
         };
     }

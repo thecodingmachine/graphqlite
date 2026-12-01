@@ -17,11 +17,13 @@ use GraphQL\Utils\AST;
 use ReflectionClass;
 
 /**
- * Builds the AST nodes that let directive applications show up in printed SDL.
+ * Builds the AST nodes that carry directive applications on the built schema.
  *
- * webonyx reads applications from `astNode->directives` on the definition node (FieldDefinitionNode,
- * InputValueDefinitionNode, etc.). GraphQLite doesn't otherwise set `astNode`, so this builds just
- * enough of the node to carry the directives, with arguments encoded via {@see AST::astFromValue}.
+ * Applications live on `astNode->directives` of the definition node (FieldDefinitionNode,
+ * InputValueDefinitionNode, etc.), for server-side code that reads the schema. Introspection doesn't
+ * expose them and webonyx's `SchemaPrinter` doesn't print them; only the directive definitions appear
+ * there. GraphQLite doesn't otherwise set `astNode`, so this builds just enough of the node to carry
+ * the directives, with arguments encoded via {@see AST::astFromValue}.
  *
  * @internal
  */

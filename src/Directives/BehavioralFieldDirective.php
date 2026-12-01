@@ -10,7 +10,11 @@ use TheCodingMachine\GraphQLite\QueryFieldDescriptor;
 
 /**
  * A {@see FieldDirective} that also runs behavior. The {@see applyToField} hooks run in declaration
- * order, chained ahead of the rest of the field pipe.
+ * order, at the end of the field middleware pipe.
+ *
+ * Being last at build time makes a resolver installed with `withResolver()` the outermost one at
+ * request time: code it runs before calling the wrapped resolver runs before the `#[Logged]`,
+ * `#[Right]` and `#[Security]` checks.
  */
 interface BehavioralFieldDirective extends FieldDirective
 {

@@ -7,7 +7,7 @@ namespace TheCodingMachine\GraphQLite\Directives;
 /**
  * Metadata for a directive: name, valid locations, and an optional description. Returned by
  * {@see DirectiveInterface::definition()}. Repeatability isn't here; it's read from the directive
- * class's `#[Attribute]` flags (see {@see DirectiveValidator::isRepeatable()}).
+ * class's `#[Attribute]` flags (see {@see DirectiveResolver::isRepeatable()}).
  *
  * Argument types aren't listed here; they're read from the directive class's constructor when it's
  * registered.

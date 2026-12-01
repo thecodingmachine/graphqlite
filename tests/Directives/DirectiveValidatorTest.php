@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TheCodingMachine\GraphQLite\Directives\DirectiveValidator;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
+use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyLocationsDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ExecutableLocationDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\FieldAndUnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\InterfaceWithoutLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\MissingPhpTargetDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\SpecLocationsDeprecatedOverride;
 
 final class DirectiveValidatorTest extends TestCase
 {
@@ -26,5 +33,54 @@ final class DirectiveValidatorTest extends TestCase
         $this->expectExceptionMessageMatches('/FieldDirective/');
 
         DirectiveValidator::validate(InterfaceWithoutLocationDirective::class, InterfaceWithoutLocationDirective::definition());
+    }
+
+    /** @return iterable<string, array{class-string<TypeSystemDirective>, string}> */
+    public static function unsupportedLocationProvider(): iterable
+    {
+        yield 'executable location' => [
+            ExecutableLocationDirective::class,
+            '/declares FIELD, which GraphQLite cannot apply; the supported locations are FIELD_DEFINITION, INPUT_FIELD_DEFINITION, OBJECT, INPUT_OBJECT\. Executable locations \(FIELD\)/',
+        ];
+        yield 'unwired type-system location' => [
+            UnwiredLocationDirective::class,
+            '/UnwiredLocationDirective" declares ENUM, which GraphQLite cannot apply/',
+        ];
+        yield 'family interface plus an unwired location' => [
+            FieldAndUnwiredLocationDirective::class,
+            '/FieldAndUnwiredLocationDirective" declares ENUM, which GraphQLite cannot apply/',
+        ];
+        yield 'no location' => [
+            EmptyLocationsDirective::class,
+            '/EmptyLocationsDirective" declares no locations.*FIELD_DEFINITION, INPUT_FIELD_DEFINITION, OBJECT, INPUT_OBJECT/',
+        ];
+    }
+
+    /** @param class-string<TypeSystemDirective> $directiveClass */
+    #[DataProvider('unsupportedLocationProvider')]
+    public function testRejectsLocationsGraphQLiteCannotApply(string $directiveClass, string $message): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches($message);
+
+        DirectiveValidator::validate($directiveClass, $directiveClass::definition());
+    }
+
+    public function testUnwiredTypeSystemLocationIsNotFlaggedExecutable(): void
+    {
+        try {
+            DirectiveValidator::validate(UnwiredLocationDirective::class, UnwiredLocationDirective::definition());
+            $this->fail('Expected an InvalidDirectiveException.');
+        } catch (InvalidDirectiveException $exception) {
+            $this->assertStringNotContainsString('Executable', $exception->getMessage());
+        }
+    }
+
+    public function testBuiltInOverrideMayListLocationsGraphQLiteDoesNotApply(): void
+    {
+        // webonyx owns the definition of a builtIn: true directive, so its extra locations publish nothing.
+        DirectiveValidator::validate(SpecLocationsDeprecatedOverride::class, SpecLocationsDeprecatedOverride::definition());
+
+        $this->addToAssertionCount(1);
     }
 }

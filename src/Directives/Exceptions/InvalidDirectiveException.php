@@ -7,14 +7,16 @@ namespace TheCodingMachine\GraphQLite\Directives\Exceptions;
 use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
 use TheCodingMachine\GraphQLite\GraphQLRuntimeException;
 
+use function array_filter;
 use function array_map;
+use function array_values;
 use function implode;
 use function sprintf;
 
 /**
  * Thrown at schema build time when a directive declaration is invalid, or when a directive is
- * applied somewhere it isn't allowed — e.g. a bad PHP target, an unsupported argument type, a name
- * clash, or `#[OneOf]` on a `#[Type]`.
+ * applied somewhere it isn't allowed: e.g. a bad PHP target, a location GraphQLite cannot apply, an
+ * unsupported argument type, a name clash, or `#[OneOf]` on a `#[Type]`.
  */
 final class InvalidDirectiveException extends GraphQLRuntimeException
 {
@@ -25,7 +27,7 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
      */
     public static function notUsableAtLocation(string $directiveClass, DirectiveLocation $attempted, array $declaredLocations): self
     {
-        $declared = implode(', ', array_map(static fn (DirectiveLocation $location) => $location->value, $declaredLocations));
+        $declared = self::locationList($declaredLocations);
 
         return new self(sprintf(
             'Directive "%s" cannot be used on %s; it is declared for %s.',
@@ -49,14 +51,12 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
     /** @param list<DirectiveLocation> $locations */
     public static function interfaceWithoutMatchingLocation(string $directiveClass, string $interface, array $locations): self
     {
-        $locationsList = implode(', ', array_map(static fn (DirectiveLocation $l) => $l->value, $locations));
-
         return new self(sprintf(
             'Directive "%s" implements %s but its declared locations [%s] do not include the corresponding GraphQL location. ' .
             'Either remove the interface or add the location to DirectiveDefinition::$locations.',
             $directiveClass,
             $interface,
-            $locationsList,
+            self::locationList($locations),
         ));
     }
 
@@ -68,6 +68,42 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
             $directiveClass,
             $location->value,
             $expectedInterface,
+        ));
+    }
+
+    /** @param list<DirectiveLocation> $supportedLocations */
+    public static function noLocations(string $directiveClass, array $supportedLocations): self
+    {
+        return new self(sprintf(
+            'Directive "%s" declares no locations, so it could never be applied. ' .
+            'Add at least one of %s to DirectiveDefinition::$locations.',
+            $directiveClass,
+            self::locationList($supportedLocations),
+        ));
+    }
+
+    /**
+     * A custom directive declared a location GraphQLite has no way to apply it on.
+     *
+     * @param list<DirectiveLocation> $unsupportedLocations
+     * @param list<DirectiveLocation> $supportedLocations
+     */
+    public static function unsupportedLocations(string $directiveClass, array $unsupportedLocations, array $supportedLocations): self
+    {
+        $executableLocations = array_filter(
+            $unsupportedLocations,
+            static fn (DirectiveLocation $location): bool => $location->isExecutable(),
+        );
+
+        return new self(sprintf(
+            'Directive "%s" declares %s, which GraphQLite cannot apply; the supported locations are %s.%s ' .
+            'Remove the unsupported locations from DirectiveDefinition::$locations.',
+            $directiveClass,
+            self::locationList($unsupportedLocations),
+            self::locationList($supportedLocations),
+            $executableLocations === []
+                ? ''
+                : ' Executable locations (' . self::locationList(array_values($executableLocations)) . ') are used by clients in queries and cannot be defined.',
         ));
     }
 
@@ -107,5 +143,11 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
             $directiveClass,
             $name,
         ));
+    }
+
+    /** @param list<DirectiveLocation> $locations */
+    private static function locationList(array $locations): string
+    {
+        return implode(', ', array_map(static fn (DirectiveLocation $location) => $location->value, $locations));
     }
 }

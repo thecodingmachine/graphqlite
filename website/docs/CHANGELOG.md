@@ -16,6 +16,17 @@ sidebar_label: Changelog
   [Directives](directives.md).
   ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
 
+### Bug Fixes
+
+- Directives: a custom directive that declares a location GraphQLite cannot apply (an executable
+  location such as `FIELD`, or a type-system location other than `FIELD_DEFINITION`,
+  `INPUT_FIELD_DEFINITION`, `OBJECT` and `INPUT_OBJECT`), or that declares no location, now throws an
+  `InvalidDirectiveException` when the schema is built, instead of being published in the schema and
+  never applied. The documentation now states that a behavioral directive's resolver wrapper runs
+  before the `#[Logged]`, `#[Right]` and `#[Security]` checks at request time, and that applied
+  directives are visible only on `astNode`, not through introspection or printed SDL. See
+  [Directives](directives.md).
+
 ## 8.4.0
 
 ### Breaking Changes

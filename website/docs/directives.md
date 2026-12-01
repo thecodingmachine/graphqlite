@@ -200,6 +200,13 @@ The interfaces and the locations must agree, and the PHP targets must cover ever
 mismatch throws an `InvalidDirectiveException` when the schema is built, with a message that says
 what to fix.
 
+These four are the only locations a directive can declare. A directive that lists any other location
+(a type-system one such as `ENUM` or `ARGUMENT_DEFINITION`, or an executable one such as `FIELD`), or
+that lists no location at all, throws an `InvalidDirectiveException` naming the class, the unsupported
+locations and the supported ones. Without this check, the directive would be published in the schema
+but never applied. A `builtIn: true` directive (see [naming rules](#naming-rules)) is exempt, because
+its definition comes from webonyx/graphql-php.
+
 ### Arguments
 
 The constructor parameters of the directive class become the arguments of the directive:
@@ -271,13 +278,19 @@ directive @audit(reason: String!) repeatable on FIELD_DEFINITION
 
 A directive that only implements one of the interfaces above is a *metadata* directive: it is
 declared in the schema and attached to the elements it is applied to, but it doesn't change how they
-behave. This is what you need to tag your schema for tools that read it (gateways, code generators,
-linters, documentation...).
+behave. Use it to tag your schema for PHP code that reads the built schema on the server.
 
-The directive definitions are part of the schema and of its introspection. The places where a
-directive is *applied* are not: the GraphQL specification doesn't expose them through introspection,
-and webonyx/graphql-php's `SchemaPrinter` doesn't print them. GraphQLite stores them on the `astNode`
-of each schema element, so you can read them from the built schema:
+Where a directive shows up:
+
+- Its *definition* (`directive @internal on FIELD_DEFINITION`) is part of the schema: it is returned
+  by introspection and printed by webonyx/graphql-php's `SchemaPrinter`.
+- The places where it is *applied* are not. The GraphQL specification doesn't expose them through
+  introspection, and `SchemaPrinter` doesn't print them (it only prints `@deprecated`, `@oneOf` and
+  `@specifiedBy`, from their own properties). Clients and tools that read the schema through
+  introspection or printed SDL don't see them.
+
+GraphQLite stores the applications on the `astNode` of each schema element, so server-side code can
+read them from the built schema:
 
 ```php
 $schema = $schemaFactory->createSchema();
@@ -349,8 +362,17 @@ public function greeting(): string
 }
 ```
 
-Field directives run after the field middlewares you registered and after the `#[Logged]`, `#[Right]`
-and `#[Security]` checks. If one of those hides the field, the directive doesn't run.
+While the schema is built, field and input field directives run after the middlewares you registered
+and after the `#[Logged]`, `#[Right]` and `#[Security]` middlewares. If one of those hides the field,
+the directive doesn't run.
+
+At request time the order is reversed. Those middlewares enforce their checks by wrapping the
+resolver, and a directive that wraps the resolver with `withResolver()` wraps theirs, so its wrapper
+runs first. Code placed before the call to the wrapped resolver (`$resolver(...$args)` above) runs
+before the `#[Logged]`, `#[Right]` and `#[Security]` checks, even for a user who will be refused.
+Code placed after the call only runs once the checks pass, or receives the fallback value when a
+check is set to fail with one (`#[FailWith]`, `#[Security(failWith: ...)]`). Keep side effects after
+the call, or repeat the check yourself.
 
 #### Changing a type
 
@@ -416,7 +438,9 @@ locations and arguments must match the specification's.
 ### Limitations
 
 - Only the four locations above can be applied from PHP. Directives on arguments, enums, enum
-  values, interfaces, unions and scalars are not supported yet.
+  values, interfaces, unions and scalars are not supported yet, and declaring one of those locations
+  throws an `InvalidDirectiveException`.
 - Arguments are limited to `string`, `int`, `float` and `bool`. Enums, lists and input objects are
   not supported yet.
-- Executable directives (the ones clients put in their queries, such as `@skip`) cannot be defined.
+- Executable directives (the ones clients put in their queries, such as `@skip`) cannot be defined:
+  declaring an executable location throws an `InvalidDirectiveException`.

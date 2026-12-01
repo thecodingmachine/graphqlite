@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Tests\Directives;
 
 use GraphQL\Type\Definition\Directive as WebonyxDirective;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -15,14 +16,20 @@ use TheCodingMachine\GraphQLite\Directives\BuiltIn\OneOf;
 use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
 use TheCodingMachine\GraphQLite\Directives\Discovery\DirectiveClassFinder;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
+use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
 use TheCodingMachine\GraphQLite\Discovery\Cache\HardClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\InternalFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyLocationsDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ExecutableLocationDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\FieldAndUnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ReservedNameDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\WebonyxReservedNameDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\MisusedOneOfOnType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\NoteFieldDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\RevisionInputObjectDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\SpecLocationsDeprecatedOverride;
 
 use function array_map;
 
@@ -119,6 +126,37 @@ final class DirectiveRegistryTest extends TestCase
         $this->expectExceptionMessageMatches('/reserved/');
 
         $registry->discover();
+    }
+
+    /** @return iterable<string, array{class-string<TypeSystemDirective>}> */
+    public static function unsupportedLocationDirectiveProvider(): iterable
+    {
+        yield 'executable location' => [ExecutableLocationDirective::class];
+        yield 'unwired type-system location' => [UnwiredLocationDirective::class];
+        yield 'family interface plus an unwired location' => [FieldAndUnwiredLocationDirective::class];
+        yield 'no location' => [EmptyLocationsDirective::class];
+    }
+
+    /** @param class-string<TypeSystemDirective> $directiveClass */
+    #[DataProvider('unsupportedLocationDirectiveProvider')]
+    public function testRejectsCustomDirectiveDeclaringLocationsGraphQLiteCannotApply(string $directiveClass): void
+    {
+        $registry = self::buildRegistry([$directiveClass]);
+
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/cannot apply|declares no locations/');
+
+        $registry->discover();
+    }
+
+    public function testBuiltInOverrideListingUnappliedLocationsStillRegisters(): void
+    {
+        $registry = self::buildRegistry([SpecLocationsDeprecatedOverride::class]);
+        $registry->discover();
+
+        $this->assertNotNull($registry->definitionFor(SpecLocationsDeprecatedOverride::class));
+        $this->assertNull($registry->definitionFor(Deprecated::class));
+        $this->assertSame([], $registry->webonyxDirectives());
     }
 
     public function testEmptyRegistryReportsNoDirectives(): void

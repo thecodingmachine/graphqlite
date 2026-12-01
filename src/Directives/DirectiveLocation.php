@@ -8,8 +8,8 @@ namespace TheCodingMachine\GraphQLite\Directives;
  * GraphQL directive locations from the spec, both type-system and executable.
  *
  * Only FIELD_DEFINITION, INPUT_FIELD_DEFINITION, OBJECT and INPUT_OBJECT have apply hooks so far;
- * the rest are listed but not yet wired. Backing values match the spec strings, so they line up
- * with webonyx's location strings without conversion.
+ * a custom directive declaring any other location is refused when it's registered. Backing values
+ * match the spec strings, so they line up with webonyx's location strings without conversion.
  */
 enum DirectiveLocation: string
 {

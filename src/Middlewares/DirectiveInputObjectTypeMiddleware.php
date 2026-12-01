@@ -16,7 +16,8 @@ use function array_values;
 /**
  * Dispatches the {@see \TheCodingMachine\GraphQLite\Directives\InputObjectTypeDirective}s on an
  * `#[Input]` (or `#[Factory]`) class. The ones implementing {@see BehavioralInputObjectTypeDirective}
- * run their `applyToInputObjectType` hook; metadata-only directives still get an `astNode` for SDL.
+ * run their `applyToInputObjectType` hook; metadata-only directives are still recorded on the type's
+ * `astNode`.
  *
  * @internal
  */
