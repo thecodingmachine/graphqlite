@@ -12,7 +12,8 @@ sidebar_label: Changelog
   fields, input types and input fields. Directive classes are discovered in the namespaces passed to
   `addNamespace()`, so there is nothing to register. Metadata directives are attached to the schema
   elements' `astNode`; behavioral directives can wrap resolvers or change the built types. The
-  built-in `#[Deprecated]` and `#[OneOf]` attributes are now documented as well. See
+  built-in `#[Deprecated]` and `#[OneOf]` attributes are now documented as well. Declaring a
+  location GraphQLite cannot apply, or none, throws an `InvalidDirectiveException`. See
   [Directives](directives.md).
   ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
 

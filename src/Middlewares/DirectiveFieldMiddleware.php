@@ -17,7 +17,7 @@ use function array_values;
 /**
  * Dispatches the {@see FieldDirective}s on a field. The ones implementing
  * {@see BehavioralFieldDirective} run their `applyToField` hook; metadata-only directives don't run
- * anything but still get their `astNode` so they show up in SDL.
+ * anything but are still recorded on the field's `astNode`.
  *
  * @internal
  */

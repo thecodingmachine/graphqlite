@@ -17,7 +17,7 @@ use function array_values;
 /**
  * Dispatches the {@see InputFieldDirective}s on an input field. The ones implementing
  * {@see BehavioralInputFieldDirective} run their `applyToInputField` hook; metadata-only directives
- * still get their `astNode` so they show up in SDL.
+ * are still recorded on the input field's `astNode`.
  *
  * @internal
  */

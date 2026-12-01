@@ -16,7 +16,7 @@ use function array_values;
 /**
  * Dispatches the {@see \TheCodingMachine\GraphQLite\Directives\ObjectTypeDirective}s on a `#[Type]`
  * class. The ones implementing {@see BehavioralObjectTypeDirective} run their `applyToObjectType`
- * hook; metadata-only directives still get an `astNode` for SDL.
+ * hook; metadata-only directives are still recorded on the type's `astNode`.
  *
  * @internal
  */
