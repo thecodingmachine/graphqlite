@@ -70,7 +70,7 @@ final class DirectiveRegistry
         DirectiveValidator::validate($directiveClass, $definition);
 
         if (! $definition->builtIn && in_array($definition->name, self::RESERVED_WEBONYX_NAMES, true)) {
-            throw InvalidDirectiveException::reservedName($definition->name, $directiveClass);
+            throw InvalidDirectiveException::reservedWebonyxName($definition->name, $directiveClass);
         }
 
         if (! $definition->builtIn && $this->isReservedBuiltInName($definition->name)) {

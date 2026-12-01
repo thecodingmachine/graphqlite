@@ -107,6 +107,36 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
         ));
     }
 
+    /** @param list<string> $builtInNames */
+    public static function unknownBuiltIn(string $directiveClass, string $name, array $builtInNames): self
+    {
+        return new self(sprintf(
+            'Directive "%s" sets builtIn: true, but webonyx/graphql-php defines no "@%s" directive (it defines @%s). ' .
+            'Remove builtIn: true to declare a custom directive.',
+            $directiveClass,
+            $name,
+            implode(', @', $builtInNames),
+        ));
+    }
+
+    /**
+     * A `builtIn: true` directive declared a location that webonyx's definition of it doesn't list.
+     *
+     * @param list<DirectiveLocation> $undefinedLocations
+     * @param list<DirectiveLocation> $webonyxLocations
+     */
+    public static function locationsOutsideBuiltIn(string $directiveClass, string $name, array $undefinedLocations, array $webonyxLocations): self
+    {
+        return new self(sprintf(
+            'Directive "%s" declares %s, but webonyx/graphql-php defines "@%s" only on %s. ' .
+            'Remove the other locations from DirectiveDefinition::$locations.',
+            $directiveClass,
+            self::locationList($undefinedLocations),
+            $name,
+            self::locationList($webonyxLocations),
+        ));
+    }
+
     public static function notAttribute(string $directiveClass): self
     {
         return new self(sprintf(
@@ -140,6 +170,16 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
     {
         return new self(sprintf(
             'Directive "%s" declares the name "@%s", which is reserved for a built-in directive. Pick a different name, or set builtIn: true on its definition to intentionally override the built-in.',
+            $directiveClass,
+            $name,
+        ));
+    }
+
+    /** The name of a webonyx directive GraphQLite has no location to apply, so it can't be overridden either. */
+    public static function reservedWebonyxName(string $name, string $directiveClass): self
+    {
+        return new self(sprintf(
+            'Directive "%s" declares the name "@%s", which is reserved for a webonyx/graphql-php built-in directive. Pick a different name.',
             $directiveClass,
             $name,
         ));

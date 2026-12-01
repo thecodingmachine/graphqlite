@@ -9,11 +9,15 @@ use PHPUnit\Framework\TestCase;
 use TheCodingMachine\GraphQLite\Directives\DirectiveValidator;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\BuiltInLocationOutsideWebonyxDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyLocationsDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ExecutableLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\FieldAndUnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\InterfaceWithoutLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\MissingPhpTargetDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnappliedBuiltInDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnknownBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\SpecLocationsDeprecatedOverride;
 
@@ -82,5 +86,36 @@ final class DirectiveValidatorTest extends TestCase
         DirectiveValidator::validate(SpecLocationsDeprecatedOverride::class, SpecLocationsDeprecatedOverride::definition());
 
         $this->addToAssertionCount(1);
+    }
+
+    /** @return iterable<string, array{class-string<TypeSystemDirective>, string}> */
+    public static function invalidBuiltInProvider(): iterable
+    {
+        yield 'name webonyx does not define' => [
+            UnknownBuiltInDirective::class,
+            '/sets builtIn: true, but webonyx\/graphql-php defines no "@widgetTag" directive \(it defines @include, @skip, @deprecated, @specifiedBy, @oneOf\)/',
+        ];
+        yield 'location outside the webonyx definition' => [
+            BuiltInLocationOutsideWebonyxDirective::class,
+            '/declares OBJECT, but webonyx\/graphql-php defines "@oneOf" only on INPUT_OBJECT\./',
+        ];
+        yield 'no location' => [
+            EmptyBuiltInDirective::class,
+            '/EmptyBuiltInDirective" declares no locations/',
+        ];
+        yield 'only locations GraphQLite cannot apply' => [
+            UnappliedBuiltInDirective::class,
+            '/UnappliedBuiltInDirective" declares ENUM_VALUE, which GraphQLite cannot apply/',
+        ];
+    }
+
+    /** @param class-string<TypeSystemDirective> $directiveClass */
+    #[DataProvider('invalidBuiltInProvider')]
+    public function testRejectsBuiltInDirectiveWebonyxDoesNotCover(string $directiveClass, string $message): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches($message);
+
+        DirectiveValidator::validate($directiveClass, $directiveClass::definition());
     }
 }

@@ -20,10 +20,12 @@ use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
 use TheCodingMachine\GraphQLite\Discovery\Cache\HardClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\InternalFieldDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EmptyLocationsDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ExecutableLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\FieldAndUnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ReservedNameDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnknownBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\WebonyxReservedNameDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\MisusedOneOfOnType;
@@ -123,7 +125,8 @@ final class DirectiveRegistryTest extends TestCase
         $registry = self::buildRegistry([WebonyxReservedNameDirective::class]);
 
         $this->expectException(InvalidDirectiveException::class);
-        $this->expectExceptionMessageMatches('/reserved/');
+        // No builtIn: true hint, since a builtIn @skip has no location GraphQLite applies.
+        $this->expectExceptionMessageMatches('/reserved for a webonyx\/graphql-php built-in directive\. Pick a different name\.$/');
 
         $registry->discover();
     }
@@ -157,6 +160,25 @@ final class DirectiveRegistryTest extends TestCase
         $this->assertNotNull($registry->definitionFor(SpecLocationsDeprecatedOverride::class));
         $this->assertNull($registry->definitionFor(Deprecated::class));
         $this->assertSame([], $registry->webonyxDirectives());
+    }
+
+    /** @return iterable<string, array{class-string<TypeSystemDirective>, string}> */
+    public static function invalidBuiltInDirectiveProvider(): iterable
+    {
+        yield 'name webonyx does not define' => [UnknownBuiltInDirective::class, '/defines no "@widgetTag" directive/'];
+        yield 'reserved webonyx name with no location' => [EmptyBuiltInDirective::class, '/declares no locations/'];
+    }
+
+    /** @param class-string<TypeSystemDirective> $directiveClass */
+    #[DataProvider('invalidBuiltInDirectiveProvider')]
+    public function testRejectsBuiltInDirectiveWebonyxDoesNotCover(string $directiveClass, string $message): void
+    {
+        $registry = self::buildRegistry([$directiveClass]);
+
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches($message);
+
+        $registry->discover();
     }
 
     public function testEmptyRegistryReportsNoDirectives(): void

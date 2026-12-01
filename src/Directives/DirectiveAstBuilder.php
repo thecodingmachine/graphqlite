@@ -20,10 +20,11 @@ use ReflectionClass;
  * Builds the AST nodes that carry directive applications on the built schema.
  *
  * Applications live on `astNode->directives` of the definition node (FieldDefinitionNode,
- * InputValueDefinitionNode, etc.), for server-side code that reads the schema. Introspection doesn't
- * expose them and webonyx's `SchemaPrinter` doesn't print them; only the directive definitions appear
- * there. GraphQLite doesn't otherwise set `astNode`, so this builds just enough of the node to carry
- * the directives, with arguments encoded via {@see AST::astFromValue}.
+ * InputValueDefinitionNode, etc.), for server-side code that reads the schema. Introspection and
+ * webonyx's `SchemaPrinter` don't expose a custom directive's applications, only its definition;
+ * `@deprecated` and `@oneOf` show there through the type's own properties. GraphQLite doesn't
+ * otherwise set `astNode`, so this builds just enough of the node to carry the directives, with
+ * arguments encoded via {@see AST::astFromValue}.
  *
  * @internal
  */

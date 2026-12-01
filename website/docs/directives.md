@@ -204,8 +204,9 @@ These four are the only locations a directive can declare. A directive that list
 (a type-system one such as `ENUM` or `ARGUMENT_DEFINITION`, or an executable one such as `FIELD`), or
 that lists no location at all, throws an `InvalidDirectiveException` naming the class, the unsupported
 locations and the supported ones. Without this check, the directive would be published in the schema
-but never applied. A `builtIn: true` directive (see [naming rules](#naming-rules)) is exempt, because
-its definition comes from webonyx/graphql-php.
+but never applied. A `builtIn: true` directive (see [naming rules](#naming-rules)) may also list the
+other locations of webonyx/graphql-php's definition of it, because webonyx publishes that definition,
+but it still needs one of the four.
 
 ### Arguments
 
@@ -370,9 +371,10 @@ At request time the order is reversed. Those middlewares enforce their checks by
 resolver, and a directive that wraps the resolver with `withResolver()` wraps theirs, so its wrapper
 runs first. Code placed before the call to the wrapped resolver (`$resolver(...$args)` above) runs
 before the `#[Logged]`, `#[Right]` and `#[Security]` checks, even for a user who will be refused.
-Code placed after the call only runs once the checks pass, or receives the fallback value when a
-check is set to fail with one (`#[FailWith]`, `#[Security(failWith: ...)]`). Keep side effects after
-the call, or repeat the check yourself.
+Code placed after the call only runs once the checks pass. On a field, it also runs when a check is
+set to fail with a fallback value (`#[FailWith]`, `#[Security(failWith: ...)]`), and receives that
+value; input fields have no fallback, so a refused check throws before it. Keep side effects after the
+call, or repeat the check yourself.
 
 #### Changing a type
 
@@ -407,7 +409,8 @@ A directive can be behavioral for one location and metadata-only for another: im
 
 - Directive names must be unique. Two classes declaring the same name throw an
   `InvalidDirectiveException`.
-- `skip`, `include` and `specifiedBy` are reserved.
+- `skip`, `include` and `specifiedBy` are reserved, even with `builtIn: true`: webonyx/graphql-php
+  defines them only on locations GraphQLite cannot apply.
 - `deprecated` and `oneOf` are bound to GraphQLite's `#[Deprecated]` and `#[OneOf]`. To replace one of
   those bindings with your own class, declare the same name and set `builtIn: true` on its
   definition:
@@ -433,7 +436,8 @@ final class MyOneOf implements BehavioralInputObjectTypeDirective
 ```
 
 A `builtIn: true` directive reuses the definition that webonyx/graphql-php already declares, so its
-locations and arguments must match the specification's.
+name must be one webonyx defines, and its locations must be among the ones webonyx defines for it;
+otherwise it throws an `InvalidDirectiveException`. Its arguments must match webonyx's as well.
 
 ### Limitations
 
