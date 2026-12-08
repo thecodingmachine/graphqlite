@@ -225,6 +225,11 @@ The interfaces and the locations must agree, and the PHP targets must cover ever
 mismatch throws an `InvalidDirectiveException` when the schema is built, with a message that says
 what to fix.
 
+A directive is also checked where it is used. Placing it on an element its locations don't cover,
+such as `#[OneOf]` on a `#[Type]` class or on an enum case, throws an `InvalidDirectiveException`.
+That includes enum cases left out of the schema because they have no `#[EnumValue]`: their
+directives are never applied, but a misplaced one still fails the build.
+
 These six are the only locations a directive can declare. A directive that lists any other location
 (a type-system one such as `INTERFACE` or `ARGUMENT_DEFINITION`, or an executable one such as `FIELD`), or
 that lists no location at all, throws an `InvalidDirectiveException` naming the class, the unsupported
