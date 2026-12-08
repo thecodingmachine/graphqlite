@@ -17,6 +17,15 @@ sidebar_label: Changelog
   [Directives](directives.md).
   ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
 
+### Bug Fixes
+
+- GraphQLite loads again with `webonyx/graphql-php` 15.52.1 and later, which made webonyx's private class
+  members protected. The private `$fields` property and `initializeFields()` method that `MutableObjectType`
+  and `MutableInterfaceType` use for fields added by `#[ExtendType]` collided with those of webonyx's
+  `ObjectType` and `InterfaceType`, and failed with "Access level to ...::$fields must be protected". They are
+  renamed; a type's own fields and its added fields stay separate, as before.
+  ([#855](https://github.com/thecodingmachine/graphqlite/issues/855)) @oojacoboo
+
 ## 8.4.0
 
 ### Breaking Changes
