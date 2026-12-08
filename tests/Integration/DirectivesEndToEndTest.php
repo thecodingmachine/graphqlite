@@ -32,12 +32,12 @@ use function is_array;
  */
 final class DirectivesEndToEndTest extends TestCase
 {
-    private function buildSchema(): Schema
+    private function buildSchema(string $fixtures = 'DirectivesIntegration'): Schema
     {
         $cache = new Psr16Cache(new ArrayAdapter());
         $factory = new SchemaFactory($cache, new BasicAutoWiringContainer(new EmptyContainer()));
         $factory->prodMode();
-        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Tests\\Fixtures\\DirectivesIntegration');
+        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Tests\\Fixtures\\' . $fixtures);
 
         return $factory->createSchema();
     }
@@ -293,15 +293,26 @@ final class DirectivesEndToEndTest extends TestCase
 
     public function testRejectsMisplacedDirectiveOnAHiddenEnumCase(): void
     {
-        $cache = new Psr16Cache(new ArrayAdapter());
-        $factory = new SchemaFactory($cache, new BasicAutoWiringContainer(new EmptyContainer()));
-        $factory->prodMode();
-        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Tests\\Fixtures\\DirectivesOnHiddenEnumCase');
-
         $this->expectException(InvalidDirectiveException::class);
         $this->expectExceptionMessageMatches('/OneOf" cannot be used on ENUM_VALUE;/');
 
-        $factory->createSchema()->assertValid();
+        $this->buildSchema('DirectivesOnHiddenEnumCase')->assertValid();
+    }
+
+    public function testRejectsEnumTypeDirectiveThatRenamesTheType(): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/RenameDirective" renamed enum type "Color" to "Renamed"/');
+
+        $this->buildSchema('DirectivesRenamingEnum')->assertValid();
+    }
+
+    public function testRejectsEnumValueDirectiveThatReturnsAnotherCase(): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/SwapCaseDirective" returned case .*Coin::Tails from applyToEnumValue\(\) for case .*Coin::Heads\./');
+
+        $this->buildSchema('DirectivesSwappingEnumCase')->assertValid();
     }
 
     /**
@@ -322,4 +333,5 @@ final class DirectivesEndToEndTest extends TestCase
 
         return $result;
     }
+
 }

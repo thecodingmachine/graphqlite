@@ -22,6 +22,7 @@ use TheCodingMachine\GraphQLite\Directives\BehavioralEnumTypeDirective;
 use TheCodingMachine\GraphQLite\Directives\BehavioralEnumValueDirective;
 use TheCodingMachine\GraphQLite\Directives\DirectiveAstBuilder;
 use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
+use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Discovery\Cache\ClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Reflection\DocBlock\DocBlockFactory;
@@ -189,7 +190,15 @@ class EnumTypeMapper implements RootTypeMapperInterface
                     continue;
                 }
 
-                $exposedCase = $directive->applyToEnumValue($exposedCase);
+                $result = $directive->applyToEnumValue($exposedCase);
+                if ($result->case !== $exposedCase->case) {
+                    throw InvalidDirectiveException::changedEnumCase(
+                        $directive::class,
+                        $enumClass . '::' . $exposedCase->case->name,
+                        $result->case::class . '::' . $result->case->name,
+                    );
+                }
+                $exposedCase = $result;
             }
             if ($valueDirectives !== [] && $this->directiveAstBuilder !== null) {
                 $valueDirectiveNodes[$reflectionEnumCase->name] = $this->directiveAstBuilder->buildDirectiveNodes($valueDirectives);
@@ -217,6 +226,9 @@ class EnumTypeMapper implements RootTypeMapperInterface
             }
 
             $type = $directive->applyToEnumType($type);
+            if ($type->name !== $typeName) {
+                throw InvalidDirectiveException::renamedEnumType($directive::class, $typeName, $type->name);
+            }
         }
         if ($typeDirectives !== [] && $this->directiveAstBuilder !== null) {
             $type->astNode = DirectiveAstBuilder::buildEnumTypeDefinitionNode(

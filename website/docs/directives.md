@@ -459,6 +459,10 @@ final class Beta implements BehavioralEnumValueDirective
 `ExposedEnumCase` has `withDescription()` and `withDeprecationReason()`. `#[Deprecated]` uses the
 latter on enum cases.
 
+A hook may change the enum's description or a case's metadata, but not its identity. Renaming the
+enum type (use `#[Type(name: ...)]` for that) or returning a different case throws an
+`InvalidDirectiveException`.
+
 A directive can be behavioral for one location and metadata-only for another: implement
 `BehavioralFieldDirective` and `InputFieldDirective`, for instance.
 
