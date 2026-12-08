@@ -75,11 +75,12 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     private function getClassTree(): array
     {
         if ($this->mappedClasses === null) {
-            $this->mappedClasses = [];
-            $supportedClasses    = array_flip($this->typeMapper->getSupportedClasses());
+            $mappedClasses    = [];
+            $supportedClasses = array_flip($this->typeMapper->getSupportedClasses());
             foreach ($supportedClasses as $supportedClass => $foo) {
-                $this->getMappedClass($supportedClass, $supportedClasses);
+                self::getMappedClass($supportedClass, $supportedClasses, $mappedClasses);
             }
+            $this->mappedClasses = $mappedClasses;
         }
 
         return $this->mappedClasses;
@@ -87,13 +88,14 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
 
     /**
      * @param array<string,int> $supportedClasses A list of classes or interfaces that will map to a type
+     * @param array<class-string<object>,MappedClass> $mappedClasses
      * @phpstan-param class-string<object> $className
      */
-    private function getMappedClass(string $className, array $supportedClasses): MappedClass
+    private static function getMappedClass(string $className, array $supportedClasses, array &$mappedClasses): MappedClass
     {
-        if (! isset($this->mappedClasses[$className])) {
+        if (! isset($mappedClasses[$className])) {
             $mappedClass = new MappedClass(/*$className*/);
-            $this->mappedClasses[$className] = $mappedClass;
+            $mappedClasses[$className] = $mappedClass;
             $parentClassName = $className;
             /** @phpstan-var class-string<object> $interfaceName */
             foreach (class_implements($className) ?: [] as $interfaceName) {
@@ -101,14 +103,14 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
                     continue;
                 }
 
-                if (! isset($this->mappedClasses[$interfaceName])) {
-                    $this->mappedClasses[$interfaceName] = new MappedClass();
+                if (! isset($mappedClasses[$interfaceName])) {
+                    $mappedClasses[$interfaceName] = new MappedClass();
                 }
-                $this->mappedClasses[$interfaceName]->addChild($mappedClass);
+                $mappedClasses[$interfaceName]->addChild($mappedClass);
             }
             while ($parentClassName = get_parent_class($parentClassName)) {
                 if (isset($supportedClasses[$parentClassName])) {
-                    $parentMappedClass = $this->getMappedClass($parentClassName, $supportedClasses);
+                    $parentMappedClass = self::getMappedClass($parentClassName, $supportedClasses, $mappedClasses);
                     //$mappedClass->setParent($parentMappedClass);
                     $parentMappedClass->addChild($mappedClass);
                     break;
@@ -116,7 +118,7 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
             }
         }
 
-        return $this->mappedClasses[$className];
+        return $mappedClasses[$className];
     }
 
     /**
