@@ -185,6 +185,9 @@ final class DirectivesEndToEndTest extends TestCase
         $this->assertStringContainsString('directive @summarized(text: String!) on ENUM', $sdl);
         $this->assertStringContainsString('directive @legacy on ENUM_VALUE', $sdl);
         $this->assertStringContainsString('directive @annotated(text: String!) on ENUM_VALUE', $sdl);
+
+        // #[Deprecated] on a case shows through webonyx's own deprecationReason.
+        $this->assertStringContainsString('Small @deprecated(reason: "Use Medium.")', $sdl);
     }
 
     public function testBehavioralEnumDirectivesChangeTheBuiltEnum(): void
@@ -198,7 +201,7 @@ final class DirectivesEndToEndTest extends TestCase
         $type = $result['data']['__type'];
         $this->assertSame('Physical size of a widget.', $type['description']);
         $this->assertSame([
-            ['name' => 'Small', 'description' => null, 'isDeprecated' => false, 'deprecationReason' => null],
+            ['name' => 'Small', 'description' => null, 'isDeprecated' => true, 'deprecationReason' => 'Use Medium.'],
             ['name' => 'Medium', 'description' => 'The default size.', 'isDeprecated' => false, 'deprecationReason' => null],
             ['name' => 'Large', 'description' => null, 'isDeprecated' => false, 'deprecationReason' => null],
         ], $type['enumValues']);
@@ -214,7 +217,7 @@ final class DirectivesEndToEndTest extends TestCase
             self::astDirectives($size->astNode?->directives ?? []),
         );
         $this->assertSame(
-            ['legacy' => []],
+            ['legacy' => [], 'deprecated' => ['reason' => 'Use Medium.']],
             self::astDirectives($size->getValue('Small')?->astNode?->directives ?? []),
         );
         $this->assertSame(

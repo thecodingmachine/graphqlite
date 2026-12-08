@@ -6,6 +6,7 @@ namespace TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Model
 
 use TheCodingMachine\GraphQLite\Annotations\EnumValue;
 use TheCodingMachine\GraphQLite\Annotations\Type;
+use TheCodingMachine\GraphQLite\Directives\BuiltIn\Deprecated;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives\AnnotatedDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives\LegacyDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives\PaletteDirective;
@@ -18,6 +19,7 @@ enum WidgetSize
 {
     #[EnumValue]
     #[LegacyDirective]
+    #[Deprecated(reason: 'Use Medium.')]
     case Small;
 
     #[EnumValue]
