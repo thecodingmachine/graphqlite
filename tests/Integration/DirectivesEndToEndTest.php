@@ -246,8 +246,10 @@ final class DirectivesEndToEndTest extends TestCase
         $standard = $speed->getValue('standard')?->astNode;
         $this->assertNotNull($standard);
         $this->assertSame('standard', $standard->name->value);
-        $this->assertSame(['legacy' => [], 'suffix' => ['text' => 'tracked']], self::astDirectives($standard->directives));
-        $this->assertCount(3, $standard->directives);
+        $this->assertSame(
+            [['legacy', []], ['suffix', ['text' => 'fast']], ['suffix', ['text' => 'tracked']]],
+            self::astDirectiveList($standard->directives),
+        );
 
         $result = GraphQL::executeQuery($schema, '{ shippingSpeed }')->toArray();
         $this->assertArrayNotHasKey('errors', $result);
@@ -334,4 +336,24 @@ final class DirectivesEndToEndTest extends TestCase
         return $result;
     }
 
+    /**
+     * Like astDirectives(), but keeps every application in order, so repeated directives all show.
+     *
+     * @param iterable<DirectiveNode> $directives
+     *
+     * @return list<array{string, array<string, string>}> [name, [arg => value]]
+     */
+    private static function astDirectiveList(iterable $directives): array
+    {
+        $result = [];
+        foreach ($directives as $directive) {
+            $args = [];
+            foreach ($directive->arguments as $argument) {
+                $args[$argument->name->value] = $argument->value->value;
+            }
+            $result[] = [$directive->name->value, $args];
+        }
+
+        return $result;
+    }
 }
