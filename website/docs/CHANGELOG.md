@@ -6,6 +6,16 @@ sidebar_label: Changelog
 
 ## Unreleased
 
+### Breaking Changes
+
+- A resolver argument with a non-null PHP type and a default value is now non-null in the schema:
+  `int $limit = 25` maps to `limit: Int! = 25` instead of `limit: Int = 25`, matching `#[Input]`
+  fields. The argument can still be omitted, and a nullable variable can still be passed to it. Only an
+  explicit `null` is now refused during validation; before, it reached PHP and failed with a `TypeError`.
+  Untyped parameters keep a nullable argument. **Migration**: clients that send `null` to such an
+  argument must omit it instead, and schema snapshots change from `Int` to `Int!` for these arguments.
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856))
+
 ### New Features
 
 - Custom directives: declare a GraphQL directive as a PHP attribute class and apply it to types,

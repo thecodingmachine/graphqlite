@@ -114,7 +114,8 @@ class FieldsBuilderTest extends AbstractQueryProvider
         $this->assertInstanceOf(FloatType::class, $usersQuery->args[3]->getType());
         $this->assertInstanceOf(DateTimeType::class, $usersQuery->args[4]->getType());
         $this->assertInstanceOf(DateTimeType::class, $usersQuery->args[5]->getType());
-        $this->assertInstanceOf(StringType::class, $usersQuery->args[6]->getType());
+        $this->assertInstanceOf(NonNull::class, $usersQuery->args[6]->getType());
+        $this->assertInstanceOf(StringType::class, $usersQuery->args[6]->getType()->getWrappedType());
         $this->assertInstanceOf(IDType::class, $usersQuery->args[8]->getType());
         $this->assertInstanceOf(EnumType::class, $usersQuery->args[9]->getType());
         $this->assertSame('TestObjectInput', $usersQuery->args[1]->getType()->getWrappedType()->getWrappedType()->getWrappedType()->name);

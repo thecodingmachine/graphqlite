@@ -2471,6 +2471,37 @@ class EndToEndTest extends IntegrationTestCase
         ], $this->getSuccessResult($result)['omittableFactory']);
     }
 
+    public function testArgumentWithNonNullDefaultIsNonNull(): void
+    {
+        $schema = $this->mainContainer->get(Schema::class);
+        assert($schema instanceof Schema);
+
+        $field = $schema->getQueryType()->getField('pageWithDefaults');
+        $this->assertSame('Int!', $field->getArg('limit')->getType()->toString());
+        $this->assertSame(25, $field->getArg('limit')->defaultValue);
+        $this->assertSame('Int', $field->getArg('page')->getType()->toString());
+
+        $result = GraphQL::executeQuery($schema, 'query { pageWithDefaults }');
+        $this->assertSame('limit: 25, page: 1', $this->getSuccessResult($result)['pageWithDefaults']);
+
+        $result = GraphQL::executeQuery($schema, 'query { pageWithDefaults(limit: 5, page: null) }');
+        $this->assertSame('limit: 5, page: null', $this->getSuccessResult($result)['pageWithDefaults']);
+
+        $result = GraphQL::executeQuery($schema, 'query ($limit: Int) { pageWithDefaults(limit: $limit) }');
+        $this->assertSame('limit: 25, page: 1', $this->getSuccessResult($result)['pageWithDefaults']);
+
+        $result = GraphQL::executeQuery($schema, 'query ($limit: Int) { pageWithDefaults(limit: $limit) }', variableValues: ['limit' => 7]);
+        $this->assertSame('limit: 7, page: 1', $this->getSuccessResult($result)['pageWithDefaults']);
+
+        $result = GraphQL::executeQuery($schema, 'query { pageWithDefaults(limit: null) }');
+        $this->assertNull($result->data);
+        $this->assertSame('Expected value of type "Int!", found null.', $result->errors[0]->getMessage());
+
+        $result = GraphQL::executeQuery($schema, 'query ($limit: Int) { pageWithDefaults(limit: $limit) }', variableValues: ['limit' => null]);
+        $this->assertNull($result->data);
+        $this->assertSame('Argument "limit" of non-null type "Int!" must not be null.', $result->errors[0]->getMessage());
+    }
+
     public function testEndToEndInputUndefinedProvidedValues(): void
     {
         $schema = $this->mainContainer->get(Schema::class);

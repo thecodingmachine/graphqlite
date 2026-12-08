@@ -38,6 +38,20 @@ Type Query {
 
 As you can see, GraphQLite will automatically do the mapping between PHP types and GraphQL types.
 
+A parameter with a default value becomes an optional argument. The argument is nullable only if the PHP
+parameter accepts `null`:
+
+```php
+#[Query]
+public function products(int $limit = 25, string|null $search = null): array
+```
+
+```graphql
+products(limit: Int! = 25, search: String = null): [Product!]!
+```
+
+Clients can leave `limit` out to get `25`, but they cannot send `limit: null`.
+
 <div class="alert alert--warning"><strong>Heads up!</strong> If you are not using a framework with an autowiring container (like Symfony or Laravel), please be aware that the <code>MyController</code> class must exist in the container of your application. Furthermore, the identifier of the controller in the container MUST be the fully qualified class name of controller.</div>
 
 ## About attributes

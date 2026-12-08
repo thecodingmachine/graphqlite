@@ -214,7 +214,8 @@ class TypeHandler implements ParameterHandlerInterface
                 $type = $this->mapType(
                     $phpdocType,
                     $paramTagType,
-                    $allowsNull || $parameter->isDefaultValueAvailable(),
+                    // An untyped parameter accepts null, so a default keeps it nullable as before.
+                    $allowsNull || ($parameterType === null && $parameter->isDefaultValueAvailable()),
                     true,
                     $declaringFunction,
                     $docBlock,
