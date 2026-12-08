@@ -14,8 +14,8 @@ GraphQLite ships with bindings for the built-in GraphQL directives, and lets you
 
 ### `#[Deprecated]`
 
-`#[Deprecated]` marks a query, mutation, subscription or field as deprecated. It maps to the
-`@deprecated` directive of the GraphQL specification.
+`#[Deprecated]` marks a query, mutation, subscription, field or enum value as deprecated. It maps to
+the `@deprecated` directive of the GraphQL specification.
 
 ```php
 use TheCodingMachine\GraphQLite\Annotations\Field;
@@ -47,6 +47,29 @@ The `reason` argument is optional:
 - without one, the reason of a `@deprecated` docblock tag on the same method is used (see
   [deprecating fields](type-mapping.mdx#deprecation-of-fields)).
 - with neither, the GraphQL default reason (`"No longer supported"`) is used.
+
+On an enum case it works the same way. Without a `reason`, it keeps the reason from
+`#[EnumValue(deprecationReason: ...)]` or a `@deprecated` docblock tag on the case:
+
+```php
+#[Type]
+enum Size
+{
+    #[EnumValue]
+    #[Deprecated(reason: 'Use `Medium` instead.')]
+    case Small;
+
+    #[EnumValue]
+    case Medium;
+}
+```
+
+```graphql
+enum Size {
+  Small @deprecated(reason: "Use `Medium` instead.")
+  Medium
+}
+```
 
 The `@deprecated` docblock tag keeps working on its own. `#[Deprecated]` is useful when the reason you
 want to show to API consumers differs from the one meant for PHP developers, or when you don't want a
@@ -163,7 +186,7 @@ class Product
 ### Locations and interfaces
 
 A directive declares where it can be used through `DirectiveDefinition::$locations`. GraphQLite
-currently supports four locations, each paired with an interface and with the PHP attribute targets
+currently supports six locations, each paired with an interface and with the PHP attribute targets
 the class must allow:
 
 | Location                 | Interface                  | Used on                                                       | Required `#[Attribute]` targets                         |
@@ -172,6 +195,8 @@ the class must allow:
 | `INPUT_FIELD_DEFINITION` | `InputFieldDirective`      | `#[Field]` of an `#[Input]` class                             | `TARGET_METHOD`, `TARGET_PROPERTY`, `TARGET_PARAMETER`  |
 | `OBJECT`                 | `ObjectTypeDirective`      | `#[Type]` classes                                             | `TARGET_CLASS`                                          |
 | `INPUT_OBJECT`           | `InputObjectTypeDirective` | `#[Input]` classes                                            | `TARGET_CLASS`                                          |
+| `ENUM`                   | `EnumTypeDirective`        | Enums mapped to GraphQL                                       | `TARGET_CLASS`                                          |
+| `ENUM_VALUE`             | `EnumValueDirective`       | Cases of those enums                                          | `TARGET_CLASS_CONSTANT`                                 |
 
 All the interfaces live in the `TheCodingMachine\GraphQLite\Directives` namespace.
 
@@ -200,13 +225,13 @@ The interfaces and the locations must agree, and the PHP targets must cover ever
 mismatch throws an `InvalidDirectiveException` when the schema is built, with a message that says
 what to fix.
 
-These four are the only locations a directive can declare. A directive that lists any other location
-(a type-system one such as `ENUM` or `ARGUMENT_DEFINITION`, or an executable one such as `FIELD`), or
+These six are the only locations a directive can declare. A directive that lists any other location
+(a type-system one such as `INTERFACE` or `ARGUMENT_DEFINITION`, or an executable one such as `FIELD`), or
 that lists no location at all, throws an `InvalidDirectiveException` naming the class, the unsupported
 locations and the supported ones. Without this check, the directive would be published in the schema
 but never applied. A `builtIn: true` directive (see [naming rules](#naming-rules)) may also list the
 other locations of webonyx/graphql-php's definition of it, because webonyx publishes that definition,
-but it still needs one of the four.
+but it still needs one of the six.
 
 ### Arguments
 
@@ -312,6 +337,8 @@ To make a directive *do* something, implement the behavioral variant of its inte
 | `BehavioralInputFieldDirective`      | `applyToInputField(InputFieldDescriptor $descriptor, InputFieldHandlerInterface $next): ?InputField`          |
 | `BehavioralObjectTypeDirective`      | `applyToObjectType(ObjectTypeDescriptor $descriptor, ObjectTypeHandlerInterface $next): MutableObjectType`    |
 | `BehavioralInputObjectTypeDirective` | `applyToInputObjectType(InputObjectTypeDescriptor $descriptor, InputObjectTypeHandlerInterface $next): MutableInputObjectType` |
+| `BehavioralEnumTypeDirective`        | `applyToEnumType(EnumType $type): EnumType`                                                                    |
+| `BehavioralEnumValueDirective`       | `applyToEnumValue(ExposedEnumCase $value): ExposedEnumCase`                                                    |
 
 These methods run while the schema is built and work like
 [field middlewares](field-middlewares.md): change the descriptor, then pass it to `$next`, or change
@@ -402,6 +429,31 @@ final class Experimental implements BehavioralObjectTypeDirective
 `#[OneOf]` is itself a `BehavioralInputObjectTypeDirective` that sets the `isOneOf` flag of the input
 type: see `TheCodingMachine\GraphQLite\Directives\BuiltIn\OneOf` for a complete example.
 
+#### Changing an enum
+
+Enums have no resolver to wrap, so their hooks take no `$next`. They are plain transforms: they get
+what was built and return what to use. `applyToEnumType()` gets the built enum type.
+`applyToEnumValue()` gets one case's resolved metadata, before the enum type is built from it:
+
+```php
+#[Attribute(Attribute::TARGET_CLASS_CONSTANT)]
+final class Beta implements BehavioralEnumValueDirective
+{
+    public static function definition(): DirectiveDefinition
+    {
+        return new DirectiveDefinition(name: 'beta', locations: [DirectiveLocation::ENUM_VALUE]);
+    }
+
+    public function applyToEnumValue(ExposedEnumCase $value): ExposedEnumCase
+    {
+        return $value->withDescription(trim(($value->description ?? '') . ' (beta)'));
+    }
+}
+```
+
+`ExposedEnumCase` has `withDescription()` and `withDeprecationReason()`. `#[Deprecated]` uses the
+latter on enum cases.
+
 A directive can be behavioral for one location and metadata-only for another: implement
 `BehavioralFieldDirective` and `InputFieldDirective`, for instance.
 
@@ -441,9 +493,9 @@ otherwise it throws an `InvalidDirectiveException`. Its arguments must match web
 
 ### Limitations
 
-- Only the four locations above can be applied from PHP. Directives on arguments, enums, enum
-  values, interfaces, unions and scalars are not supported yet, and declaring one of those locations
-  throws an `InvalidDirectiveException`.
+- Only the six locations above can be applied from PHP. Directives on arguments, interfaces, unions,
+  scalars and the schema are not supported yet, and declaring one of those locations throws an
+  `InvalidDirectiveException`.
 - Arguments are limited to `string`, `int`, `float` and `bool`. Enums, lists and input objects are
   not supported yet.
 - Executable directives (the ones clients put in their queries, such as `@skip`) cannot be defined:
