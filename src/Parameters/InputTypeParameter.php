@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Parameters;
 
 use GraphQL\Type\Definition\InputType;
+use GraphQL\Type\Definition\NonNull;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use TheCodingMachine\GraphQLite\Types\ArgumentResolver;
@@ -35,7 +36,9 @@ class InputTypeParameter implements InputTypeParameterInterface
     public function resolve(object|null $source, array $args, mixed $context, ResolveInfo $info): mixed
     {
         if (array_key_exists($this->name, $args)) {
-            if ($args[$this->name] === null && $this->refusesNull) {
+            // A non-null type still receives null where the field built from it is nullable to stay optional:
+            // a setter whose parameter has a default, or an update input.
+            if ($args[$this->name] === null && ($this->refusesNull || $this->type instanceof NonNull)) {
                 throw NullArgumentException::create($this->name);
             }
 

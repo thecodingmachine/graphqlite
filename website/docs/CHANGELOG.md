@@ -6,6 +6,28 @@ sidebar_label: Changelog
 
 ## Unreleased
 
+### Breaking Changes
+
+- A parameter with a default value is now nullable in GraphQL only when its PHP type accepts `null`:
+  `int $limit = 25` is exposed as `limit: Int! = 25` instead of `limit: Int = 25`. This applies to the arguments
+  of queries, mutations, subscriptions, `#[Field]` methods and the methods behind `#[SourceField]`, and to the
+  fields built from `#[Factory]` and `#[Decorate]` parameters; `#[Input]` properties and directive arguments
+  already worked this way. The argument stays optional, and a nullable variable (`$limit: Int`) may still be passed
+  to it. An explicit `null`, which used to reach the resolver and fail with a `TypeError`, is now refused with a
+  GraphQL error. **Migration**: schema comparison tools report the type change as breaking, and generated client
+  types no longer allow `null` for these arguments. Declare the parameter nullable (`int|null $limit = 25`)
+  wherever `null` must stay accepted. That includes a `#[Field]` method on a parent class or interface whose
+  override declares the parameter nullable, since GraphQL requires both to have the same argument type. See
+  [Nullability and default values](type-mapping.mdx#nullability-and-default-values).
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856)) @oojacoboo
+- A setter carrying `#[Field]` on an `#[Input]` class is not called when its field is omitted, so its default is
+  never the GraphQL default: a field whose setter parameter has a default is optional and nullable, and an
+  explicit `null` for it is refused with "Argument '...' may be omitted but cannot be null" instead of failing
+  with a `TypeError`. Most such fields were nullable already. One whose parameter is typed by its docblock (an
+  array, or no native type) or by `#[UseInputType]` was required despite the default, and is now optional too.
+  **Migration**: none for clients; drop the default from the setter parameter to keep its field required.
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856)) @oojacoboo
+
 ### New Features
 
 - Custom directives: declare a GraphQL directive as a PHP attribute class and apply it to types,

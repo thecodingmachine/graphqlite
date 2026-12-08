@@ -1064,7 +1064,9 @@ class FieldsBuilder
                 }
             } else {
                 $type = $args[$name]->getType();
-                if ($isUpdate && $type instanceof NonNull) {
+                // A setter is not called when its field is omitted, so its PHP default never becomes the GraphQL
+                // default; a field whose setter has one can only be optional by being nullable.
+                if (($isUpdate || $args[$name]->hasDefaultValue()) && $type instanceof NonNull) {
                     $type = $type->getWrappedType();
                 }
             }
