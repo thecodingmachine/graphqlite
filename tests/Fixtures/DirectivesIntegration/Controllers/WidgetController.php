@@ -9,6 +9,7 @@ use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Directives\
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Inputs\OneOfLookup;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Inputs\WidgetLookup;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Models\Widget;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DirectivesIntegration\Models\WidgetSize;
 
 final class WidgetController
 {
@@ -29,5 +30,11 @@ final class WidgetController
     public function findOneOf(OneOfLookup $lookup): Widget
     {
         return new Widget($lookup->sku ?? 'id-' . ($lookup->id ?? 0));
+    }
+
+    #[Query]
+    public function widgetSize(): WidgetSize
+    {
+        return WidgetSize::Medium;
     }
 }

@@ -9,7 +9,7 @@ use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;
 use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
 use TheCodingMachine\GraphQLite\Directives\FieldDirective;
 
-/** A valid FieldDirective that also lists ENUM; rejected by the supported-location check. */
+/** A valid FieldDirective that also lists UNION; rejected by the supported-location check. */
 #[Attribute(Attribute::TARGET_METHOD | Attribute::TARGET_PROPERTY)]
 final class FieldAndUnwiredLocationDirective implements FieldDirective
 {
@@ -17,7 +17,7 @@ final class FieldAndUnwiredLocationDirective implements FieldDirective
     {
         return new DirectiveDefinition(
             name: 'fieldAndEnum',
-            locations: [DirectiveLocation::FIELD_DEFINITION, DirectiveLocation::ENUM],
+            locations: [DirectiveLocation::FIELD_DEFINITION, DirectiveLocation::UNION],
         );
     }
 }

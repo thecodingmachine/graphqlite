@@ -6,6 +6,8 @@ namespace TheCodingMachine\GraphQLite\Directives;
 
 use GraphQL\Language\AST\ArgumentNode;
 use GraphQL\Language\AST\DirectiveNode;
+use GraphQL\Language\AST\EnumTypeDefinitionNode;
+use GraphQL\Language\AST\EnumValueDefinitionNode;
 use GraphQL\Language\AST\FieldDefinitionNode;
 use GraphQL\Language\AST\InputObjectTypeDefinitionNode;
 use GraphQL\Language\AST\InputValueDefinitionNode;
@@ -116,6 +118,25 @@ final class DirectiveAstBuilder
             'name' => new NameNode(['value' => $name]),
             'directives' => new NodeList($directiveNodes),
             'fields' => new NodeList([]),
+        ]);
+    }
+
+    /** @param list<DirectiveNode> $directiveNodes */
+    public static function buildEnumTypeDefinitionNode(string $name, array $directiveNodes): EnumTypeDefinitionNode
+    {
+        return new EnumTypeDefinitionNode([
+            'name' => new NameNode(['value' => $name]),
+            'directives' => new NodeList($directiveNodes),
+            'values' => new NodeList([]),
+        ]);
+    }
+
+    /** @param list<DirectiveNode> $directiveNodes */
+    public static function buildEnumValueDefinitionNode(string $name, array $directiveNodes): EnumValueDefinitionNode
+    {
+        return new EnumValueDefinitionNode([
+            'name' => new NameNode(['value' => $name]),
+            'directives' => new NodeList($directiveNodes),
         ]);
     }
 }

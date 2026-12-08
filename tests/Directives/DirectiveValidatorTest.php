@@ -17,6 +17,7 @@ use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\FieldAndUnwire
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\InterfaceWithoutLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\MissingPhpTargetDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnappliedBuiltInDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\EnumValueWithoutConstantTargetDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnknownBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\SpecLocationsDeprecatedOverride;
@@ -29,6 +30,14 @@ final class DirectiveValidatorTest extends TestCase
         $this->expectExceptionMessageMatches('/TARGET_METHOD/');
 
         DirectiveValidator::validate(MissingPhpTargetDirective::class, MissingPhpTargetDirective::definition());
+    }
+
+    public function testRejectsEnumValueDirectiveThatCannotTargetClassConstants(): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/TARGET_CLASS_CONSTANT/');
+
+        DirectiveValidator::validate(EnumValueWithoutConstantTargetDirective::class, EnumValueWithoutConstantTargetDirective::definition());
     }
 
     public function testRejectsInterfaceWithoutMatchingLocation(): void
@@ -44,15 +53,15 @@ final class DirectiveValidatorTest extends TestCase
     {
         yield 'executable location' => [
             ExecutableLocationDirective::class,
-            '/declares FIELD, which GraphQLite cannot apply; the supported locations are FIELD_DEFINITION, INPUT_FIELD_DEFINITION, OBJECT, INPUT_OBJECT\. Executable locations \(FIELD\)/',
+            '/declares FIELD, which GraphQLite cannot apply; the supported locations are FIELD_DEFINITION, INPUT_FIELD_DEFINITION, OBJECT, INPUT_OBJECT, ENUM, ENUM_VALUE\. Executable locations \(FIELD\)/',
         ];
         yield 'unwired type-system location' => [
             UnwiredLocationDirective::class,
-            '/UnwiredLocationDirective" declares ENUM, which GraphQLite cannot apply/',
+            '/UnwiredLocationDirective" declares UNION, which GraphQLite cannot apply/',
         ];
         yield 'family interface plus an unwired location' => [
             FieldAndUnwiredLocationDirective::class,
-            '/FieldAndUnwiredLocationDirective" declares ENUM, which GraphQLite cannot apply/',
+            '/FieldAndUnwiredLocationDirective" declares UNION, which GraphQLite cannot apply/',
         ];
         yield 'no location' => [
             EmptyLocationsDirective::class,
@@ -105,7 +114,7 @@ final class DirectiveValidatorTest extends TestCase
         ];
         yield 'only locations GraphQLite cannot apply' => [
             UnappliedBuiltInDirective::class,
-            '/UnappliedBuiltInDirective" declares ENUM_VALUE, which GraphQLite cannot apply/',
+            '/UnappliedBuiltInDirective" declares ARGUMENT_DEFINITION, which GraphQLite cannot apply/',
         ];
     }
 

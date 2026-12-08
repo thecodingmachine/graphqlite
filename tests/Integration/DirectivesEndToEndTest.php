@@ -6,6 +6,7 @@ namespace TheCodingMachine\GraphQLite\Tests\Integration;
 
 use GraphQL\GraphQL;
 use GraphQL\Language\AST\DirectiveNode;
+use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\InputObjectType;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Introspection;
@@ -174,6 +175,61 @@ final class DirectivesEndToEndTest extends TestCase
         // Zero fields also violates @oneOf.
         $none = GraphQL::executeQuery($schema, '{ findOneOf(lookup: {}) { label } }')->toArray();
         $this->assertArrayHasKey('errors', $none);
+    }
+
+    public function testSchemaPrintsEnumDirectiveDefinitions(): void
+    {
+        $sdl = SchemaPrinter::doPrint($this->buildSchema());
+
+        $this->assertStringContainsString('directive @palette(name: String!) on ENUM', $sdl);
+        $this->assertStringContainsString('directive @summarized(text: String!) on ENUM', $sdl);
+        $this->assertStringContainsString('directive @legacy on ENUM_VALUE', $sdl);
+        $this->assertStringContainsString('directive @annotated(text: String!) on ENUM_VALUE', $sdl);
+    }
+
+    public function testBehavioralEnumDirectivesChangeTheBuiltEnum(): void
+    {
+        $result = GraphQL::executeQuery(
+            $this->buildSchema(),
+            '{ __type(name: "WidgetSize") { description enumValues(includeDeprecated: true) { name description isDeprecated deprecationReason } } }',
+        )->toArray();
+        $this->assertArrayNotHasKey('errors', $result);
+
+        $type = $result['data']['__type'];
+        $this->assertSame('Physical size of a widget.', $type['description']);
+        $this->assertSame([
+            ['name' => 'Small', 'description' => null, 'isDeprecated' => false, 'deprecationReason' => null],
+            ['name' => 'Medium', 'description' => 'The default size.', 'isDeprecated' => false, 'deprecationReason' => null],
+            ['name' => 'Large', 'description' => null, 'isDeprecated' => false, 'deprecationReason' => null],
+        ], $type['enumValues']);
+    }
+
+    public function testEnumDirectivesAttachToTheirElementsAst(): void
+    {
+        $size = $this->buildSchema()->getType('WidgetSize');
+        assert($size instanceof EnumType);
+
+        $this->assertSame(
+            ['palette' => ['name' => 'warm'], 'summarized' => ['text' => 'Physical size of a widget.']],
+            self::astDirectives($size->astNode?->directives ?? []),
+        );
+        $this->assertSame(
+            ['legacy' => []],
+            self::astDirectives($size->getValue('Small')?->astNode?->directives ?? []),
+        );
+        $this->assertSame(
+            ['annotated' => ['text' => 'The default size.']],
+            self::astDirectives($size->getValue('Medium')?->astNode?->directives ?? []),
+        );
+        $this->assertNull($size->getValue('Large')?->astNode);
+    }
+
+    public function testEnumWithDirectivesStillResolves(): void
+    {
+        $result = GraphQL::executeQuery($this->buildSchema(), '{ widgetSize }')->toArray();
+
+        $this->assertArrayNotHasKey('errors', $result);
+        $this->assertSame('Medium', $result['data']['widgetSize']);
     }
 
     /**
