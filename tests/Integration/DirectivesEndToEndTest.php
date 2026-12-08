@@ -16,6 +16,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\Containers\BasicAutoWiringContainer;
 use TheCodingMachine\GraphQLite\Containers\EmptyContainer;
+use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Schema;
 use TheCodingMachine\GraphQLite\SchemaFactory;
 
@@ -233,6 +234,74 @@ final class DirectivesEndToEndTest extends TestCase
 
         $this->assertArrayNotHasKey('errors', $result);
         $this->assertSame('Medium', $result['data']['widgetSize']);
+    }
+
+    public function testEnumValueDirectivesUseTheExposedValueName(): void
+    {
+        $schema = $this->buildSchema();
+        $speed = $schema->getType('ShippingSpeed');
+        assert($speed instanceof EnumType);
+
+        // useEnumValues: the GraphQL value is the backing value, so the astNode is named after it.
+        $standard = $speed->getValue('standard')?->astNode;
+        $this->assertNotNull($standard);
+        $this->assertSame('standard', $standard->name->value);
+        $this->assertSame(['legacy' => [], 'suffix' => ['text' => 'tracked']], self::astDirectives($standard->directives));
+        $this->assertCount(3, $standard->directives);
+
+        $result = GraphQL::executeQuery($schema, '{ shippingSpeed }')->toArray();
+        $this->assertArrayNotHasKey('errors', $result);
+        $this->assertSame('standard', $result['data']['shippingSpeed']);
+    }
+
+    public function testBehavioralEnumValueDirectivesRunInDeclarationOrder(): void
+    {
+        $speed = $this->buildSchema()->getType('ShippingSpeed');
+        assert($speed instanceof EnumType);
+
+        $this->assertSame('fast tracked', $speed->getValue('standard')?->description);
+    }
+
+    public function testBareDeprecatedOnEnumCaseKeepsAnExistingReason(): void
+    {
+        $result = GraphQL::executeQuery(
+            $this->buildSchema(),
+            '{ __type(name: "ShippingSpeed") { enumValues(includeDeprecated: true) { name deprecationReason } } }',
+        )->toArray();
+        $this->assertArrayNotHasKey('errors', $result);
+
+        $reasons = [];
+        foreach ($result['data']['__type']['enumValues'] as $value) {
+            $reasons[$value['name']] = $value['deprecationReason'];
+        }
+
+        $this->assertSame([
+            'standard' => null,
+            'express' => 'Use standard.',
+            'freight' => 'Ships too slowly.',
+            'drone' => 'No longer supported',
+        ], $reasons);
+    }
+
+    public function testDirectivesOnAHiddenEnumCaseAreNotApplied(): void
+    {
+        $speed = $this->buildSchema()->getType('ShippingSpeed');
+        assert($speed instanceof EnumType);
+
+        $this->assertNull($speed->getValue('overnight'));
+    }
+
+    public function testRejectsMisplacedDirectiveOnAHiddenEnumCase(): void
+    {
+        $cache = new Psr16Cache(new ArrayAdapter());
+        $factory = new SchemaFactory($cache, new BasicAutoWiringContainer(new EmptyContainer()));
+        $factory->prodMode();
+        $factory->addNamespace('TheCodingMachine\\GraphQLite\\Tests\\Fixtures\\DirectivesOnHiddenEnumCase');
+
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/OneOf" cannot be used on ENUM_VALUE;/');
+
+        $factory->createSchema()->assertValid();
     }
 
     /**
