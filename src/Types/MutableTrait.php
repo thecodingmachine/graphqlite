@@ -22,7 +22,7 @@ trait MutableTrait
     private array $fieldsCallables = [];
 
     /** @var array<string,FieldDefinition>|null */
-    private array|null $fields = null;
+    private array|null $mutableFields = null;
     /** @var class-string<object>|null */
     private string|null $className  = null;
 
@@ -54,23 +54,23 @@ trait MutableTrait
      */
     public function getField(string $name): FieldDefinition
     {
-        $this->initializeFields();
+        $this->initializeMutableFields();
 
-        return $this->fields[$name] ?? parent::getField($name);
+        return $this->mutableFields[$name] ?? parent::getField($name);
     }
 
     public function findField(string $name): FieldDefinition|null
     {
-        $this->initializeFields();
+        $this->initializeMutableFields();
 
-        return $this->fields[$name] ?? parent::findField($name);
+        return $this->mutableFields[$name] ?? parent::findField($name);
     }
 
     public function hasField(string $name): bool
     {
-        $this->initializeFields();
+        $this->initializeMutableFields();
 
-        return isset($this->fields[$name]) || parent::hasField($name);
+        return isset($this->mutableFields[$name]) || parent::hasField($name);
     }
 
     /**
@@ -80,18 +80,18 @@ trait MutableTrait
      */
     public function getFields(): array
     {
-        $this->initializeFields();
-        assert($this->fields !== null);
-        return array_merge(parent::getFields(), $this->fields);
+        $this->initializeMutableFields();
+        assert($this->mutableFields !== null);
+        return array_merge(parent::getFields(), $this->mutableFields);
     }
 
     /** @return array<int,string> */
     public function getFieldNames(): array
     {
-        $this->initializeFields();
-        assert($this->fields !== null);
+        $this->initializeMutableFields();
+        assert($this->mutableFields !== null);
 
-        return array_unique([...parent::getFieldNames(), ...array_keys($this->fields)]);
+        return array_unique([...parent::getFieldNames(), ...array_keys($this->mutableFields)]);
     }
 
     /**
@@ -104,7 +104,7 @@ trait MutableTrait
         return $this->className;
     }
 
-    private function initializeFields(): void
+    private function initializeMutableFields(): void
     {
         if ($this->status === MutableInterface::STATUS_PENDING) {
             throw new RuntimeException(
@@ -112,18 +112,18 @@ trait MutableTrait
             );
         }
 
-        if (isset($this->fields)) {
+        if (isset($this->mutableFields)) {
             return;
         }
 
-        $this->fields = [];
+        $this->mutableFields = [];
         foreach ($this->fieldsCallables as $fieldsCallable) {
             /** @var FieldDefinition[] $newFields */
             $newFields = FieldDefinition::defineFieldMap($this, $fieldsCallable());
-            $this->fields +=  $newFields;
+            $this->mutableFields +=  $newFields;
         }
 
-        if (empty($this->fields) && empty(parent::getFieldNames())) {
+        if (empty($this->mutableFields) && empty(parent::getFieldNames())) {
             throw NoFieldsException::create($this->name);
         }
     }
