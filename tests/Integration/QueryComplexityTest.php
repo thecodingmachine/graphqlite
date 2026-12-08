@@ -98,8 +98,8 @@ class QueryComplexityTest extends IntegrationTestCase
             $query,
             validationRules: [
                 ...DocumentValidator::allRules(),
-                // One below the cost: webonyx stops calling a field's complexity function once its children
-                // already exceed the maximum, so a lower maximum would report a partial cost.
+                // One below the cost: newer webonyx releases stop calling a field's complexity function once its
+                // children already exceed the maximum, so a lower maximum can report a partial cost.
                 new QueryComplexity($expectedCost - 1),
             ]
         );
