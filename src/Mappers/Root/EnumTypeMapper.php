@@ -267,11 +267,12 @@ class EnumTypeMapper implements RootTypeMapperInterface
             $this->classFinder,
             'enum_name_to_class',
             function (ReflectionClass $classReflection): array|null {
-                if (! $classReflection->isEnum()) {
+                $className = $classReflection->getName();
+                if (! enum_exists($className)) {
                     return null;
                 }
 
-                return [$this->getTypeName($classReflection) => $classReflection->getName()];
+                return [$this->getTypeName($classReflection) => $className];
             },
             static fn (array $entries) => array_merge(...array_values(array_filter($entries))),
         );
