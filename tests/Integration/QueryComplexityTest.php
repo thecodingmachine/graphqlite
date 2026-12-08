@@ -98,11 +98,12 @@ class QueryComplexityTest extends IntegrationTestCase
             $query,
             validationRules: [
                 ...DocumentValidator::allRules(),
-                new QueryComplexity(1),
+                // Just under the cost: webonyx skips complexity functions once a limit is already exceeded.
+                new QueryComplexity($expectedCost - 1),
             ]
         );
 
-        $this->assertSame('Max query complexity should be 1 but got ' . $expectedCost . '.', $result->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'][0]['message']);
+        $this->assertSame('Max query complexity should be ' . ($expectedCost - 1) . ' but got ' . $expectedCost . '.', $result->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'][0]['message']);
     }
 
     public static function calculatesCorrectQueryCostProvider(): iterable
