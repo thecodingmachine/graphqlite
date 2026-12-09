@@ -41,7 +41,7 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     /**
      * An array mapping a class name to the MappedClass instance (useful to know if the class has children)
      *
-     * @var array<class-string<object>,MappedClass>
+     * @var array<class-string,MappedClass>
      */
     private array $mappedClasses = [];
 
@@ -73,7 +73,7 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     ) {
     }
 
-    /** @return array<class-string<object>,MappedClass> */
+    /** @return array<class-string,MappedClass> */
     private function getClassTree(): array
     {
         if (! $this->isClassTreeBuilt) {
