@@ -21,8 +21,12 @@ trait MutableTrait
     /** @var array<int,callable> */
     private array $fieldsCallables = [];
 
-    /** @var array<string,FieldDefinition>|null */
-    private array|null $fields = null;
+    /**
+     * The fields added through addFields(), kept apart from the config fields webonyx holds in its own `$fields`
+     *
+     * @var array<string,FieldDefinition>|null
+     */
+    private array|null $addedFields = null;
     /** @var class-string<object>|null */
     private string|null $className  = null;
 
@@ -54,23 +58,23 @@ trait MutableTrait
      */
     public function getField(string $name): FieldDefinition
     {
-        $this->initializeFields();
+        $this->initializeAddedFields();
 
-        return $this->fields[$name] ?? parent::getField($name);
+        return $this->addedFields[$name] ?? parent::getField($name);
     }
 
     public function findField(string $name): FieldDefinition|null
     {
-        $this->initializeFields();
+        $this->initializeAddedFields();
 
-        return $this->fields[$name] ?? parent::findField($name);
+        return $this->addedFields[$name] ?? parent::findField($name);
     }
 
     public function hasField(string $name): bool
     {
-        $this->initializeFields();
+        $this->initializeAddedFields();
 
-        return isset($this->fields[$name]) || parent::hasField($name);
+        return isset($this->addedFields[$name]) || parent::hasField($name);
     }
 
     /**
@@ -80,18 +84,18 @@ trait MutableTrait
      */
     public function getFields(): array
     {
-        $this->initializeFields();
-        assert($this->fields !== null);
-        return array_merge(parent::getFields(), $this->fields);
+        $this->initializeAddedFields();
+        assert($this->addedFields !== null);
+        return array_merge(parent::getFields(), $this->addedFields);
     }
 
     /** @return array<int,string> */
     public function getFieldNames(): array
     {
-        $this->initializeFields();
-        assert($this->fields !== null);
+        $this->initializeAddedFields();
+        assert($this->addedFields !== null);
 
-        return array_unique([...parent::getFieldNames(), ...array_keys($this->fields)]);
+        return array_unique([...parent::getFieldNames(), ...array_keys($this->addedFields)]);
     }
 
     /**
@@ -104,7 +108,7 @@ trait MutableTrait
         return $this->className;
     }
 
-    private function initializeFields(): void
+    private function initializeAddedFields(): void
     {
         if ($this->status === MutableInterface::STATUS_PENDING) {
             throw new RuntimeException(
@@ -112,18 +116,18 @@ trait MutableTrait
             );
         }
 
-        if (isset($this->fields)) {
+        if (isset($this->addedFields)) {
             return;
         }
 
-        $this->fields = [];
+        $this->addedFields = [];
         foreach ($this->fieldsCallables as $fieldsCallable) {
             /** @var FieldDefinition[] $newFields */
             $newFields = FieldDefinition::defineFieldMap($this, $fieldsCallable());
-            $this->fields +=  $newFields;
+            $this->addedFields +=  $newFields;
         }
 
-        if (empty($this->fields) && empty(parent::getFieldNames())) {
+        if (empty($this->addedFields) && empty(parent::getFieldNames())) {
             throw NoFieldsException::create($this->name);
         }
     }

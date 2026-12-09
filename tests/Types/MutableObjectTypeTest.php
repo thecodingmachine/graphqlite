@@ -5,8 +5,11 @@ namespace TheCodingMachine\GraphQLite\Tests\Types;
 use GraphQL\Type\Definition\Type;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use TheCodingMachine\GraphQLite\Types\MutableInterfaceType;
 use TheCodingMachine\GraphQLite\Types\MutableObjectType;
 use TheCodingMachine\GraphQLite\Types\NoFieldsException;
+
+use function array_keys;
 
 class MutableObjectTypeTest extends TestCase
 {
@@ -50,6 +53,33 @@ class MutableObjectTypeTest extends TestCase
         $this->assertCount(3, $fields);
         $this->assertArrayHasKey('test', $fields);
         $this->assertSame(Type::int(), $fields['test']->getType());
+    }
+
+    public function testAddedFieldsKeepConfigFields(): void
+    {
+        $this->type->addFields(static fn () => ['added' => Type::int()]);
+        $this->type->freeze();
+
+        $this->assertSame(['test', 'added'], array_keys($this->type->getFields()));
+        $this->assertSame(['test', 'added'], $this->type->getFieldNames());
+        $this->assertTrue($this->type->hasField('test'));
+        $this->assertTrue($this->type->hasField('added'));
+        $this->assertSame(Type::string(), $this->type->findField('test')?->getType());
+        $this->assertSame(Type::int(), $this->type->findField('added')?->getType());
+    }
+
+    public function testInterfaceAddedFieldsKeepConfigFields(): void
+    {
+        $type = new MutableInterfaceType([
+            'name'   => 'TestInterface',
+            'fields' => ['test' => Type::string()],
+        ]);
+        $type->addFields(static fn () => ['added' => Type::int()]);
+        $type->freeze();
+
+        $this->assertSame(['test', 'added'], array_keys($type->getFields()));
+        $this->assertSame(Type::string(), $type->getField('test')->getType());
+        $this->assertSame(Type::int(), $type->getField('added')->getType());
     }
 
     public function testHasField(): void
