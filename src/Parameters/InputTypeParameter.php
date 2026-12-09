@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Parameters;
 
 use GraphQL\Type\Definition\InputType;
-use GraphQL\Type\Definition\NonNull;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use TheCodingMachine\GraphQLite\Types\ArgumentResolver;
@@ -36,9 +35,9 @@ class InputTypeParameter implements InputTypeParameterInterface
     public function resolve(object|null $source, array $args, mixed $context, ResolveInfo $info): mixed
     {
         if (array_key_exists($this->name, $args)) {
-            // A non-null type still receives null where the field built from it is nullable to stay optional:
-            // a setter whose parameter has a default, or an update input.
-            if ($args[$this->name] === null && ($this->refusesNull || $this->type instanceof NonNull)) {
+            // The GraphQL type can be nullable where the PHP type is not: a field kept optional (a setter with a
+            // default, an update input), a type named outright, or a null variable inside an input literal.
+            if ($args[$this->name] === null && $this->refusesNull) {
                 throw NullArgumentException::create($this->name);
             }
 
@@ -96,7 +95,7 @@ class InputTypeParameter implements InputTypeParameterInterface
         return $this->acceptsUndefined;
     }
 
-    /** Whether an explicit null is refused, because the receiving PHP type contains Undefined but not null */
+    /** Whether an explicit null is refused, because the receiving PHP parameter or property can't hold it */
     public function refusesNull(): bool
     {
         return $this->refusesNull;

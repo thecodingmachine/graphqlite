@@ -40,6 +40,9 @@ As you can see, GraphQLite will automatically do the mapping between PHP types a
 
 <div class="alert alert--warning"><strong>Heads up!</strong> If you are not using a framework with an autowiring container (like Symfony or Laravel), please be aware that the <code>MyController</code> class must exist in the container of your application. Furthermore, the identifier of the controller in the container MUST be the fully qualified class name of controller.</div>
 
+A parameter with a default value becomes an optional argument. It is nullable only when its PHP type accepts `null`;
+see [Nullability and default values](type-mapping.mdx#nullability-and-default-values).
+
 ## About attributes
 
 GraphQLite relies a lot on attributes.

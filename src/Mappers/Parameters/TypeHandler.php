@@ -251,7 +251,7 @@ class TypeHandler implements ParameterHandlerInterface
             $defaultValue = null;
         }
 
-        $refusesNull = $containsUndefined && ! $parameter->allowsNull();
+        $refusesNull = ! $parameter->allowsNull();
         $descriptionItems = $containsUndefined && ! $type instanceof NonNull
             ? $this->descriptionResolver->describeUndefined($refusesNull)
             : [];
@@ -413,7 +413,7 @@ class TypeHandler implements ParameterHandlerInterface
             defaultValue: $defaultValue,
             defaultValueImplicit: $defaultValue === Undefined::VALUE,
             argumentResolver: $this->argumentResolver,
-            refusesNull: $containsUndefined && ! ($acceptsNull ?? $propertyType?->allowsNull() ?? true),
+            refusesNull: ! ($acceptsNull ?? $propertyType?->allowsNull() ?? true),
             acceptsUndefined: $containsUndefined,
         );
     }

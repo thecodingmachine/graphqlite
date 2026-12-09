@@ -25,6 +25,7 @@ use TheCodingMachine\GraphQLite\Annotations\ParameterAnnotations;
 use TheCodingMachine\GraphQLite\Annotations\Query;
 use TheCodingMachine\GraphQLite\Annotations\SourceFieldInterface;
 use TheCodingMachine\GraphQLite\Annotations\Subscription;
+use TheCodingMachine\GraphQLite\Annotations\UseInputType;
 use TheCodingMachine\GraphQLite\Mappers\CannotMapTypeException;
 use TheCodingMachine\GraphQLite\Mappers\CannotMapTypeExceptionInterface;
 use TheCodingMachine\GraphQLite\Mappers\DuplicateMappingException;
@@ -1066,7 +1067,7 @@ class FieldsBuilder
                 $type = $args[$name]->getType();
                 // A setter is not called when its field is omitted, so its PHP default never becomes the GraphQL
                 // default; a field whose setter has one can only be optional by being nullable.
-                if (($isUpdate || $args[$name]->hasDefaultValue()) && $type instanceof NonNull) {
+                if (($isUpdate || $this->isOptionalBySetterDefault($parameters, $name)) && $type instanceof NonNull) {
                     $type = $type->getWrappedType();
                 }
             }
@@ -1223,6 +1224,22 @@ class FieldsBuilder
         }
 
         return $fields;
+    }
+
+    /**
+     * Whether a setter's own default makes its field optional; a type named with #[UseInputType] is published as written
+     *
+     * @param ReflectionParameter[] $parameters
+     */
+    private function isOptionalBySetterDefault(array $parameters, string $name): bool
+    {
+        foreach ($parameters as $parameter) {
+            if ($parameter->getName() === $name) {
+                return $parameter->isDefaultValueAvailable() && $parameter->getAttributes(UseInputType::class) === [];
+            }
+        }
+
+        return false;
     }
 
     /**

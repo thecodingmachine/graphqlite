@@ -11,6 +11,9 @@ use TheCodingMachine\GraphQLite\Annotations\Input;
 #[Input]
 class ArticleSort
 {
+    #[Field]
+    public int $limit = 10;
+
     private string $direction = 'ASC';
 
     /** @var string[] */

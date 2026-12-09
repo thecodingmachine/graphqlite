@@ -78,6 +78,8 @@ class DefaultValueTest extends IntegrationTestCase
         $this->assertFalse($inputType->getField('limit')->isRequired());
         $this->assertSame('String', $inputType->getField('term')->getType()->toString());
         $this->assertSame('any', $inputType->getField('term')->defaultValue);
+        $this->assertSame('[String!]!', $inputType->getField('tags')->getType()->toString());
+        $this->assertSame([], $inputType->getField('tags')->defaultValue);
 
         $result = GraphQL::executeQuery($schema, '{ searchArticles(search: {}) }');
         $this->assertSame("limit: 25, term: 'any'", $this->getSuccessResult($result)['searchArticles']);
@@ -89,15 +91,17 @@ class DefaultValueTest extends IntegrationTestCase
             ->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'];
         $this->assertCount(1, $errors);
         $this->assertSame('Expected value of type "Int!", found null.', $errors[0]['message']);
+    }
 
-        // webonyx lets a null variable through to a non-null field with a default when it sits in an input literal
-        $errors = GraphQL::executeQuery(
-            $schema,
-            'query($limit: Int) { searchArticles(search: { limit: $limit }) }',
-            variableValues: ['limit' => null],
-        )->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'];
-        $this->assertCount(1, $errors);
-        $this->assertSame("Argument 'limit' may be omitted but cannot be null", $errors[0]['message']);
+    public function testFactoryWithoutRequiredParametersMakesItsArgumentOptional(): void
+    {
+        $schema = $this->getSchema();
+
+        $argument = $schema->getQueryType()->getField('searchArticles')->getArg('search');
+        $this->assertSame('ArticleSearchInput', $argument->getType()->toString());
+
+        $result = GraphQL::executeQuery($schema, '{ searchArticles }');
+        $this->assertSame("limit: 25, term: 'any'", $this->getSuccessResult($result)['searchArticles']);
     }
 
     public function testSetterWithDefaultIsOptional(): void
@@ -120,20 +124,62 @@ class DefaultValueTest extends IntegrationTestCase
         $this->assertSame('DESC by date, title', $this->getSuccessResult($result)['sortArticles']);
     }
 
-    #[DataProvider('setterFieldProvider')]
-    public function testSetterWithDefaultRefusesNull(string $name): void
+    public function testSetterStaysRequiredWithoutDefaultOrWithNamedType(): void
     {
-        $errors = GraphQL::executeQuery($this->getSchema(), '{ sortArticles(sort: { ' . $name . ': null }) }')
+        $inputType = $this->getSchema()->getType('ArticleWindowInput');
+        assert($inputType instanceof InputObjectType);
+
+        foreach (['size', 'start'] as $name) {
+            $this->assertSame('Int!', $inputType->getField($name)->getType()->toString(), $name);
+            $this->assertTrue($inputType->getField($name)->isRequired(), $name);
+        }
+    }
+
+    /**
+     * GraphQL lets these nulls through: the type is nullable to keep the field optional, or webonyx passes a null
+     * variable to a non-null field with a default when it sits in an input literal.
+     *
+     * @param array<string, mixed> $variables
+     */
+    #[DataProvider('nullThePhpTypeCannotHoldProvider')]
+    public function testNullIsRefusedWhenThePhpTypeCannotHoldIt(string $query, array $variables, string $name): void
+    {
+        // Unsafe exceptions, such as a TypeError from passing the null on, are rethrown here.
+        $errors = GraphQL::executeQuery($this->getSchema(), $query, variableValues: $variables)
             ->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'];
         $this->assertCount(1, $errors);
         $this->assertSame("Argument '" . $name . "' may be omitted but cannot be null", $errors[0]['message']);
     }
 
-    /** @return iterable<string, array{string}> */
-    public static function setterFieldProvider(): iterable
+    /** @return iterable<string, array{string, array<string, mixed>, string}> */
+    public static function nullThePhpTypeCannotHoldProvider(): iterable
     {
-        yield 'scalar' => ['direction'];
-        yield 'list' => ['fields'];
+        yield 'setter with a default, scalar' => ['{ sortArticles(sort: { direction: null }) }', [], 'direction'];
+        yield 'setter with a default, list' => ['{ sortArticles(sort: { fields: null }) }', [], 'fields'];
+        yield 'argument built by a factory without required parameters' => ['{ searchArticles(search: null) }', [], 'search'];
+        yield 'update input property' => [
+            'mutation { updatePost(id: 1, post: { title: "Title", views: null }) { title } }',
+            [],
+            'views',
+        ];
+
+        yield 'null variable for a factory parameter, scalar' => [
+            'query($limit: Int) { searchArticles(search: { limit: $limit }) }',
+            ['limit' => null],
+            'limit',
+        ];
+
+        yield 'null variable for a factory parameter, list' => [
+            'query($tags: [String!]) { searchArticles(search: { tags: $tags }) }',
+            ['tags' => null],
+            'tags',
+        ];
+
+        yield 'null variable for an input property' => [
+            'query($limit: Int) { sortArticles(sort: { limit: $limit }) }',
+            ['limit' => null],
+            'limit',
+        ];
     }
 
     private function getSchema(): Schema

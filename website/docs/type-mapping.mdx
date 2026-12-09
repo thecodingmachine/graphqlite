@@ -63,10 +63,12 @@ although their PHP type refuses `null`:
 
 - A type containing `Undefined`; see [Optional input fields](input-types.mdx#optional-input-fields).
 - A setter carrying `#[Field]` on an `#[Input]` class, when its parameter has a default. The setter isn't called when
-  its field is omitted, so its default never becomes the GraphQL default.
+  its field is omitted, so its default never becomes the GraphQL default. A type named with `#[UseInputType]` is
+  published as written.
 - The fields of an `#[Input(update: true)]` type, which is deprecated.
 
-An explicit `null` for one of the first two is refused with a GraphQL error naming the field.
+Wherever the GraphQL type is nullable and the PHP parameter or property isn't, an explicit `null` is refused with a
+GraphQL error naming the argument or field.
 
 When a `#[Field]` method is overridden in a subclass, or implements a method of an interface mapped with `#[Type]`,
 give the parameter the same nullability in both. GraphQL requires an interface field's argument and its
