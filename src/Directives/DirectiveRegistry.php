@@ -6,6 +6,8 @@ namespace TheCodingMachine\GraphQLite\Directives;
 
 use GraphQL\Type\Definition\Directive as WebonyxDirective;
 use ReflectionClass;
+use ReflectionEnum;
+use ReflectionEnumUnitCase;
 use TheCodingMachine\GraphQLite\AnnotationReader;
 use TheCodingMachine\GraphQLite\Directives\BuiltIn\Deprecated;
 use TheCodingMachine\GraphQLite\Directives\BuiltIn\OneOf;
@@ -185,5 +187,35 @@ final class DirectiveRegistry
         DirectiveValidator::assertDirectivesUsableAt($refClass, DirectiveLocation::INPUT_OBJECT);
 
         return $this->annotationReader->getInputObjectTypeDirectives($refClass);
+    }
+
+    /**
+     * The enum-type directives applied to an enum, after checking each is allowed at the ENUM
+     * location.
+     *
+     * @return list<EnumTypeDirective>
+     *
+     * @throws InvalidDirectiveException
+     */
+    public function enumTypeDirectives(ReflectionEnum $refEnum): array
+    {
+        DirectiveValidator::assertDirectivesUsableAt($refEnum, DirectiveLocation::ENUM);
+
+        return $this->annotationReader->getEnumTypeDirectives($refEnum);
+    }
+
+    /**
+     * The enum-value directives applied to an enum case, after checking each is allowed at the
+     * ENUM_VALUE location.
+     *
+     * @return list<EnumValueDirective>
+     *
+     * @throws InvalidDirectiveException
+     */
+    public function enumValueDirectives(ReflectionEnumUnitCase $refCase): array
+    {
+        DirectiveValidator::assertDirectivesUsableAt($refCase, DirectiveLocation::ENUM_VALUE);
+
+        return $this->annotationReader->getEnumValueDirectives($refCase);
     }
 }

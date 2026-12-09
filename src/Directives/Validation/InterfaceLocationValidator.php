@@ -8,6 +8,8 @@ use GraphQL\Type\Definition\Directive as WebonyxDirective;
 use ReflectionClass;
 use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;
 use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
+use TheCodingMachine\GraphQLite\Directives\EnumTypeDirective;
+use TheCodingMachine\GraphQLite\Directives\EnumValueDirective;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Directives\FieldDirective;
 use TheCodingMachine\GraphQLite\Directives\InputFieldDirective;
@@ -24,9 +26,10 @@ use function in_array;
 
 /**
  * Checks a directive's family interfaces and declared locations agree (FieldDirective and
- * FIELD_DEFINITION imply each other, likewise for the input-field, object and input-object families).
+ * FIELD_DEFINITION imply each other, likewise for the input-field, object, input-object, enum and
+ * enum-value families).
  *
- * Those four are the only locations GraphQLite applies a directive on, so a directive must declare at
+ * Those six are the only locations GraphQLite applies a directive on, so a directive must declare at
  * least one of them. A custom directive declares nothing else. A `builtIn: true` directive must name
  * a directive webonyx defines and may also list that definition's other locations, since webonyx
  * publishes the definition and GraphQLite publishes none.
@@ -40,6 +43,8 @@ final class InterfaceLocationValidator
         InputFieldDirective::class => DirectiveLocation::INPUT_FIELD_DEFINITION,
         ObjectTypeDirective::class => DirectiveLocation::OBJECT,
         InputObjectTypeDirective::class => DirectiveLocation::INPUT_OBJECT,
+        EnumTypeDirective::class => DirectiveLocation::ENUM,
+        EnumValueDirective::class => DirectiveLocation::ENUM_VALUE,
     ];
 
     /** @param ReflectionClass<TypeSystemDirective> $reflection */

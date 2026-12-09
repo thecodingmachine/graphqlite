@@ -32,6 +32,11 @@ sidebar_label: Changelog
   location GraphQLite cannot apply, or none, throws an `InvalidDirectiveException`. See
   [Directives](directives.md).
   ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
+- Directives on enums and enum values: implement `EnumTypeDirective` or `EnumValueDirective` to
+  declare a directive at the `ENUM` or `ENUM_VALUE` location. Their behavioral variants change the
+  built enum type or a case's metadata. `#[Deprecated]` now works on enum cases too. A directive
+  for another location placed on an enum or one of its cases throws an `InvalidDirectiveException`.
+  See [Directives](directives.md). @michael-georgiadis
 
 ### Bug Fixes
 

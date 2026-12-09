@@ -8,6 +8,8 @@ use GraphQL\Type\Definition\Directive as WebonyxDirective;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionEnum;
+use ReflectionEnumUnitCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\AnnotationReader;
@@ -28,6 +30,7 @@ use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\ReservedNameDi
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnknownBuiltInDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\UnwiredLocationDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\Invalid\WebonyxReservedNameDirective;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\MisusedOneOfOnEnum;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\MisusedOneOfOnType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\NoteFieldDirective;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Directives\RevisionInputObjectDirective;
@@ -77,6 +80,22 @@ final class DirectiveRegistryTest extends TestCase
         $this->expectExceptionMessageMatches('/cannot be used on OBJECT/');
 
         $this->registry()->objectTypeDirectives(new ReflectionClass(MisusedOneOfOnType::class));
+    }
+
+    public function testEnumTypeDirectivesRejectsMisplacedDirective(): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/cannot be used on ENUM;/');
+
+        $this->registry()->enumTypeDirectives(new ReflectionEnum(MisusedOneOfOnEnum::class));
+    }
+
+    public function testEnumValueDirectivesRejectsMisplacedDirective(): void
+    {
+        $this->expectException(InvalidDirectiveException::class);
+        $this->expectExceptionMessageMatches('/cannot be used on ENUM_VALUE;/');
+
+        $this->registry()->enumValueDirectives(new ReflectionEnumUnitCase(MisusedOneOfOnEnum::class, 'Misused'));
     }
 
     public function testDiscoversAndRegistersValidDirectives(): void

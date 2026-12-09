@@ -6,6 +6,7 @@ namespace TheCodingMachine\GraphQLite\Directives;
 
 use Attribute;
 use ReflectionClass;
+use ReflectionClassConstant;
 use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Directives\Validation\AttributeTargetValidator;
 use TheCodingMachine\GraphQLite\Directives\Validation\InterfaceLocationValidator;
@@ -34,10 +35,14 @@ final class DirectiveValidator
         AttributeTargetValidator::validate($directiveClass, $definition, DirectiveReflection::attributeFlags($reflection));
     }
 
-    /** @param ReflectionClass<object> $refClass */
-    public static function assertDirectivesUsableAt(ReflectionClass $refClass, DirectiveLocation $location): void
+    /**
+     * @param ReflectionClass<T>|ReflectionClassConstant $reflector
+     *
+     * @template T of object
+     */
+    public static function assertDirectivesUsableAt(ReflectionClass|ReflectionClassConstant $reflector, DirectiveLocation $location): void
     {
-        foreach ($refClass->getAttributes() as $attribute) {
+        foreach ($reflector->getAttributes() as $attribute) {
             $directiveClass = $attribute->getName();
             if (! is_a($directiveClass, TypeSystemDirective::class, true)) {
                 continue;
