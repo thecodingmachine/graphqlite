@@ -8,8 +8,13 @@ use TheCodingMachine\GraphQLite\Annotations\Cost;
 use TheCodingMachine\GraphQLite\Annotations\Mutation;
 use TheCodingMachine\GraphQLite\Annotations\Query;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Integration\Models\Article;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Integration\Models\ArticleSearch;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\Integration\Models\ArticleSort;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Integration\Models\UpdateArticleInput;
 use TheCodingMachine\GraphQLite\Undefined;
+
+use function implode;
+use function var_export;
 
 class ArticleController
 {
@@ -21,6 +26,24 @@ class ArticleController
         return [
             new Article('Title'),
         ];
+    }
+
+    #[Query]
+    public function articlesPage(int $limit = 25, int|null $offset = 0): string
+    {
+        return 'limit: ' . $limit . ', offset: ' . var_export($offset, true);
+    }
+
+    #[Query]
+    public function searchArticles(ArticleSearch $search): string
+    {
+        return 'limit: ' . $search->limit . ', term: ' . var_export($search->term, true);
+    }
+
+    #[Query]
+    public function sortArticles(ArticleSort $sort): string
+    {
+        return $sort->getDirection() . ' by ' . implode(', ', $sort->getFields());
     }
 
     #[Mutation]

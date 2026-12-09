@@ -32,6 +32,48 @@ class MyController
 }
 ```
 
+## Nullability and default values
+
+A PHP default value becomes the GraphQL default value: it makes an argument or input field optional, but it does not
+make it nullable. The argument is nullable only when its PHP type accepts `null`.
+
+```php
+/** @return Product[] */
+#[Query]
+public function products(int $limit = 25, string|null $search = null): array
+{
+    // ...
+}
+```
+
+```graphql
+products(limit: Int! = 25, search: String = null): [Product!]!
+```
+
+A client may leave `limit` out, or pass it a nullable variable (`$limit: Int`) that it leaves unset; both use `25`.
+An explicit `null` for `limit` is refused with a GraphQL error before the resolver runs, since `int` can't hold it.
+Declare the parameter `int|null` when `null` is a meaningful value.
+
+The same holds for the parameters of a [`#[Factory]`](input-types.mdx#factory), for the properties and promoted
+constructor parameters of an [`#[Input]`](input-types.mdx#input-attribute) class and for
+[directive arguments](directives.md).
+
+GraphQL can't say "optional" without either a default value or a nullable type, so some input fields are nullable
+although their PHP type refuses `null`:
+
+- A type containing `Undefined`; see [Optional input fields](input-types.mdx#optional-input-fields).
+- A setter carrying `#[Field]` on an `#[Input]` class, when its parameter has a default. The setter isn't called when
+  its field is omitted, so its default never becomes the GraphQL default. A type named with `#[UseInputType]` is
+  published as written.
+- The fields of an `#[Input(update: true)]` type, which is deprecated.
+
+Wherever the GraphQL type is nullable and the PHP parameter or property isn't, an explicit `null` is refused with a
+GraphQL error naming the argument or field.
+
+When a `#[Field]` method is overridden in a subclass, or implements a method of an interface mapped with `#[Type]`,
+give the parameter the same nullability in both. GraphQL requires an interface field's argument and its
+implementations' to have the same type.
+
 ## Class mapping
 
 When returning a PHP class in a query, you must annotate this class using `#[Type]` and `#[Field]` attributes:

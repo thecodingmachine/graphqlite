@@ -214,7 +214,7 @@ class TypeHandler implements ParameterHandlerInterface
                 $type = $this->mapType(
                     $phpdocType,
                     $paramTagType,
-                    $allowsNull || $parameter->isDefaultValueAvailable(),
+                    $allowsNull,
                     true,
                     $declaringFunction,
                     $docBlock,
@@ -251,7 +251,7 @@ class TypeHandler implements ParameterHandlerInterface
             $defaultValue = null;
         }
 
-        $refusesNull = $containsUndefined && ! $parameter->allowsNull();
+        $refusesNull = ! $parameter->allowsNull();
         $descriptionItems = $containsUndefined && ! $type instanceof NonNull
             ? $this->descriptionResolver->describeUndefined($refusesNull)
             : [];
@@ -413,7 +413,7 @@ class TypeHandler implements ParameterHandlerInterface
             defaultValue: $defaultValue,
             defaultValueImplicit: $defaultValue === Undefined::VALUE,
             argumentResolver: $this->argumentResolver,
-            refusesNull: $containsUndefined && ! ($acceptsNull ?? $propertyType?->allowsNull() ?? true),
+            refusesNull: ! ($acceptsNull ?? $propertyType?->allowsNull() ?? true),
             acceptsUndefined: $containsUndefined,
         );
     }
@@ -435,7 +435,6 @@ class TypeHandler implements ParameterHandlerInterface
     {
         $graphQlType = null;
         if ($isNullable && ! $type instanceof Nullable) {
-            // In case a parameter has a default value, let's wrap the main type in a nullable
             $type = new Nullable($type);
         }
         $innerType = $type instanceof Nullable ? $type->getActualType() : $type;

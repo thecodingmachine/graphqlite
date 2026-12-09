@@ -6,6 +6,22 @@ sidebar_label: Changelog
 
 ## Unreleased
 
+### Breaking Changes
+
+- A parameter with a default value is now nullable in GraphQL only when its PHP type accepts `null`:
+  `int $limit = 25` is exposed as `limit: Int! = 25` instead of `limit: Int = 25`. This applies to the arguments
+  of queries, mutations, subscriptions, `#[Field]` methods and the methods behind `#[SourceField]`, and to the
+  fields built from `#[Factory]` and `#[Decorate]` parameters; `#[Input]` properties and directive arguments
+  already worked this way. The argument stays optional, and a nullable variable (`$limit: Int`) may still be passed
+  to it. An explicit `null`, which used to reach the resolver and fail with a `TypeError`, is now refused with a
+  GraphQL error. **Migration**: clients that send `null` to such an argument must omit it instead. Schema comparison
+  tools report the type change as breaking, and generated client types no longer allow `null` for these arguments.
+  Declare the parameter nullable (`int|null $limit = 25`) wherever `null` must stay accepted. That includes a
+  `#[Field]` method on a parent class or interface whose override declares the parameter nullable, since GraphQL
+  requires both to have the same argument type. See
+  [Nullability and default values](type-mapping.mdx#nullability-and-default-values).
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856)) @oojacoboo
+
 ### New Features
 
 - Custom directives: declare a GraphQL directive as a PHP attribute class and apply it to types,
@@ -19,6 +35,17 @@ sidebar_label: Changelog
 
 ### Bug Fixes
 
+- An explicit `null` that a PHP parameter or property can't hold is refused with "Argument '...' may be omitted
+  but cannot be null" wherever the GraphQL type is nullable, instead of failing with a `TypeError` or an internal
+  error: a `#[Field]` setter whose parameter has a default, a field of an `#[Input(update: true)]` type, an
+  argument whose `#[Factory]` has no required parameters, and a null variable given to a field with a default
+  inside an input object literal.
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856)) @oojacoboo
+- A setter carrying `#[Field]` on an `#[Input]` class is not called when its field is omitted, so its default is
+  never the GraphQL default: its field is optional by being nullable. One whose parameter is typed by its docblock
+  (an array, or no native type) was required despite the default, and is now optional too; drop the default to
+  keep it required. A type named with `#[UseInputType]` is published as written.
+  ([#856](https://github.com/thecodingmachine/graphqlite/issues/856)) @oojacoboo
 - GraphQLite loads again with `webonyx/graphql-php` 15.52.1 and later, which made webonyx's private class
   members protected. The private `$fields` property and `initializeFields()` method that `MutableObjectType`
   and `MutableInterfaceType` use for fields added by `#[ExtendType]` collided with those of webonyx's

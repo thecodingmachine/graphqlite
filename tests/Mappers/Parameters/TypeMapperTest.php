@@ -7,6 +7,7 @@ namespace TheCodingMachine\GraphQLite\Tests\Mappers\Parameters;
 use GraphQL\Type\Definition\NonNull;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\UnionType;
+use phpDocumentor\Reflection\DocBlock\Tags\Param;
 use ReflectionMethod;
 use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -244,6 +245,47 @@ class TypeMapperTest extends AbstractQueryProvider
         $this->assertSame(Undefined::VALUE, $parameter->resolve(null, [], null, $this->createMock(ResolveInfo::class)));
     }
 
+    public function testDefaultValueDoesNotMakeParameterNullable(): void
+    {
+        $docBlockFactory = $this->getDocBlockFactory();
+
+        $typeMapper = new TypeHandler(
+            $this->getArgumentResolver(),
+            $this->getRootTypeMapper(),
+            $this->getTypeResolver(),
+            $docBlockFactory,
+        );
+
+        $refMethod = new ReflectionMethod($this, 'withDefaultValues');
+        $docBlockObj = $docBlockFactory->create($refMethod);
+        $annotations = $this->getAnnotationReader()->getParameterAnnotationsPerParameter($refMethod->getParameters());
+
+        $paramTagTypes = [];
+        foreach ($docBlockObj->getTagsByName('param') as $paramTag) {
+            assert($paramTag instanceof Param);
+            $paramTagTypes[$paramTag->getVariableName()] = $paramTag->getType();
+        }
+
+        $expected = [
+            'foo' => ['Int!', 25],
+            'nullableFoo' => ['Int', 25],
+            'nullFoo' => ['Int', null],
+            // Without a native type, the docblock alone decides
+            'untypedFoo' => ['Int!', 25],
+            'untypedNullableFoo' => ['Int', 25],
+        ];
+
+        foreach ($refMethod->getParameters() as $refParameter) {
+            $name = $refParameter->getName();
+            $parameter = $typeMapper->mapParameter($refParameter, $docBlockObj, $paramTagTypes[$name] ?? null, $annotations[$name]);
+            assert($parameter instanceof InputTypeParameter);
+
+            $this->assertSame($expected[$name][0], $parameter->getType()->toString(), $name);
+            $this->assertTrue($parameter->hasDefaultValue(), $name);
+            $this->assertSame($expected[$name][1], $parameter->getDefaultValue(), $name);
+        }
+    }
+
     public function testHideParameter(): void
     {
         $docBlockFactory = $this->getDocBlockFactory();
@@ -331,6 +373,21 @@ class TypeMapperTest extends AbstractQueryProvider
      */
     private function withDocBlockUndefined($foo): void
     {
+    }
+
+    /**
+     * @param int      $untypedFoo
+     * @param int|null $untypedNullableFoo
+     *
+     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ParameterTypeHint.MissingNativeTypeHint
+     */
+    private function withDefaultValues(
+        int $foo = 25,
+        int|null $nullableFoo = 25,
+        int|null $nullFoo = null,
+        $untypedFoo = 25,
+        $untypedNullableFoo = 25,
+    ): void {
     }
 
     /** @param int $foo Foo parameter */
