@@ -50,6 +50,7 @@ final class WebonyxGraphqlMiddleware implements MiddlewareInterface
         private readonly HttpCodeDeciderInterface $httpCodeDecider,
         private readonly string $graphqlUri = '/graphql',
         StandardServer|null $handler = null,
+        private readonly int $jsonEncodeOptions = 0,
     )
     {
         $this->standardServer = $handler ?? new StandardServer($config);
@@ -161,7 +162,7 @@ final class WebonyxGraphqlMiddleware implements MiddlewareInterface
     private function getJsonResponse(array $array, int $statusCode): ResponseInterface
     {
         $response = $this->responseFactory->createResponse();
-        $data = json_encode($array);
+        $data = json_encode($array, $this->jsonEncodeOptions);
 
         if ($data === false || json_last_error() !== JSON_ERROR_NONE) {
             throw new InvalidArgumentException(json_last_error_msg()); // @codeCoverageIgnore

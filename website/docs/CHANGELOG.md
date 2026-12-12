@@ -32,6 +32,11 @@ sidebar_label: Changelog
   location GraphQLite cannot apply, or none, throws an `InvalidDirectiveException`. See
   [Directives](directives.md).
   ([#815](https://github.com/thecodingmachine/graphqlite/pull/815)) @michael-georgiadis
+- The `json_encode()` flags of the PSR-15 middleware response are configurable with
+  `Psr15GraphQLMiddlewareBuilder::setJsonEncodeOptions()` or the `jsonEncodeOptions` argument of
+  `WebonyxGraphqlMiddleware`. With `JSON_UNESCAPED_UNICODE`, accented characters and emoji are no longer
+  escaped as `\uXXXX`. The default is unchanged.
+  ([#731](https://github.com/thecodingmachine/graphqlite/issues/731))
 
 ### Bug Fixes
 
