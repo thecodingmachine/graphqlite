@@ -25,6 +25,7 @@ use function fopen;
 use function fwrite;
 use function json_encode;
 use function rewind;
+use const JSON_UNESCAPED_UNICODE;
 
 class WebonyxGraphqlMiddlewareTest extends TestCase
 {
@@ -89,6 +90,40 @@ class WebonyxGraphqlMiddlewareTest extends TestCase
         $this->expectExceptionMessage('Only SyncPromiseAdapter is supported');
         $middleware->process($request, $handler);
     }
+
+    public function testJsonEncodeOptions() : void
+    {
+        $standardServer = $this->createStub(StandardServer::class);
+        $standardServer->method('executePsrRequest')->willReturn(new ExecutionResult(['café 🎉']));
+        $handler = $this->createStub(RequestHandlerInterface::class);
+        $request = $this->createRequest()->withUri(new Uri('/graphql'));
+
+        $middleware = new WebonyxGraphqlMiddleware(
+            new ServerConfig(),
+            new ResponseFactory(),
+            new StreamFactory(),
+            new HttpCodeDecider(),
+            handler: $standardServer,
+        );
+        $this->assertSame(
+            json_encode(['data' => ['café 🎉']]),
+            (string) $middleware->process($request, $handler)->getBody()
+        );
+
+        $middleware = new WebonyxGraphqlMiddleware(
+            new ServerConfig(),
+            new ResponseFactory(),
+            new StreamFactory(),
+            new HttpCodeDecider(),
+            handler: $standardServer,
+            jsonEncodeOptions: JSON_UNESCAPED_UNICODE,
+        );
+        $this->assertSame(
+            '{"data":["café 🎉"]}',
+            (string) $middleware->process($request, $handler)->getBody()
+        );
+    }
+
     private function createRequest() : ServerRequest
     {
         $data        = [

@@ -44,6 +44,8 @@ class Psr15GraphQLMiddlewareBuilder
 
     private HttpCodeDeciderInterface $httpCodeDecider;
 
+    private int $jsonEncodeOptions = 0;
+
     /** @var ValidationRule[] */
     private array $addedValidationRules = [];
 
@@ -100,6 +102,14 @@ class Psr15GraphQLMiddlewareBuilder
         return $this;
     }
 
+    /** Flags passed to json_encode() for the response body, e.g. JSON_UNESCAPED_UNICODE. */
+    public function setJsonEncodeOptions(int $jsonEncodeOptions): self
+    {
+        $this->jsonEncodeOptions = $jsonEncodeOptions;
+
+        return $this;
+    }
+
     public function useAutomaticPersistedQueries(CacheInterface $cache, DateInterval|null $ttl = null): self
     {
         $this->config->setPersistedQueryLoader(new CachePersistedQueryLoader($cache, $ttl));
@@ -150,6 +160,6 @@ class Psr15GraphQLMiddlewareBuilder
             ];
         });
 
-        return new WebonyxGraphqlMiddleware($this->config, $this->responseFactory, $this->streamFactory, $this->httpCodeDecider, $this->url);
+        return new WebonyxGraphqlMiddleware($this->config, $this->responseFactory, $this->streamFactory, $this->httpCodeDecider, $this->url, jsonEncodeOptions: $this->jsonEncodeOptions);
     }
 }

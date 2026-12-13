@@ -37,6 +37,14 @@ sidebar_label: Changelog
   built enum type or a case's metadata. `#[Deprecated]` now works on enum cases too. A directive
   for another location placed on an enum or one of its cases throws an `InvalidDirectiveException`.
   See [Directives](directives.md). @michael-georgiadis
+- The `json_encode()` flags of the PSR-15 middleware response are configurable with
+  `Psr15GraphQLMiddlewareBuilder::setJsonEncodeOptions()` or the `jsonEncodeOptions` argument of
+  `WebonyxGraphqlMiddleware`. With `JSON_UNESCAPED_UNICODE`, accented characters and emoji are no longer
+  escaped as `\uXXXX`. The default is unchanged.
+  ([#731](https://github.com/thecodingmachine/graphqlite/issues/731))
+- `SchemaFactory::devMode()` and `SchemaFactory::prodMode()` accept an optional boolean, so the mode can be picked
+  from your configuration, e.g. `$factory->devMode($isDev)`. Without an argument they behave as before.
+  ([#728](https://github.com/thecodingmachine/graphqlite/issues/728))
 
 ### Bug Fixes
 

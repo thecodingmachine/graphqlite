@@ -341,20 +341,22 @@ class SchemaFactory
 
     /**
      * Sets GraphQLite in "prod" mode (cache settings optimized for best performance).
+     * Passing `false` switches to "dev" mode instead, e.g. `->prodMode($isProd)`.
      */
-    public function prodMode(): self
+    public function prodMode(bool $enabled = true): self
     {
-        $this->devMode = false;
+        $this->devMode = ! $enabled;
 
         return $this;
     }
 
     /**
      * Sets GraphQLite in "dev" mode (this is the default mode: cache settings optimized for best developer experience).
+     * Passing `false` switches to "prod" mode instead, e.g. `->devMode($isDev)`.
      */
-    public function devMode(): self
+    public function devMode(bool $enabled = true): self
     {
-        $this->devMode = true;
+        $this->devMode = $enabled;
 
         return $this;
     }
