@@ -9,7 +9,7 @@ use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;
 use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
 use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
 
-/** Declares ENUM, a type-system location with no apply hook; rejected by the supported-location check. */
+/** Declares UNION, a type-system location with no apply hook; rejected by the supported-location check. */
 #[Attribute(Attribute::TARGET_CLASS)]
 final class UnwiredLocationDirective implements TypeSystemDirective
 {
@@ -17,7 +17,7 @@ final class UnwiredLocationDirective implements TypeSystemDirective
     {
         return new DirectiveDefinition(
             name: 'unwiredLocation',
-            locations: [DirectiveLocation::ENUM],
+            locations: [DirectiveLocation::UNION],
         );
     }
 }

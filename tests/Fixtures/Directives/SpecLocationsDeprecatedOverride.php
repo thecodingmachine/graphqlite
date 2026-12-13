@@ -20,7 +20,6 @@ final class SpecLocationsDeprecatedOverride implements FieldDirective
             locations: [
                 DirectiveLocation::FIELD_DEFINITION,
                 DirectiveLocation::ARGUMENT_DEFINITION,
-                DirectiveLocation::ENUM_VALUE,
             ],
             builtIn: true,
         );

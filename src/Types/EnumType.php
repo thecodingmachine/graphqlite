@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Types;
 
 use BackedEnum;
+use GraphQL\Language\AST\DirectiveNode;
 use GraphQL\Type\Definition\EnumType as BaseEnumType;
 use InvalidArgumentException;
+use TheCodingMachine\GraphQLite\Directives\DirectiveAstBuilder;
 use UnitEnum;
 
 use function assert;
@@ -23,12 +25,15 @@ class EnumType extends BaseEnumType
     /**
      * @param list<ExposedEnumCase> $cases The enum cases that participate in the schema, each
      *     paired with its resolved metadata.
+     * @param array<string, list<DirectiveNode>> $valueDirectiveNodes Directive applications per
+     *     value, keyed by the PHP case name.
      */
     public function __construct(
         array $cases,
         string $typeName,
         string|null $description,
         private readonly bool $useValues = false,
+        array $valueDirectiveNodes = [],
     ) {
         $typeValues = [];
         foreach ($cases as $exposed) {
@@ -39,6 +44,13 @@ class EnumType extends BaseEnumType
                 'description' => $exposed->description,
                 'deprecationReason' => $exposed->deprecationReason,
             ];
+
+            $directiveNodes = $valueDirectiveNodes[$exposed->case->name] ?? [];
+            if ($directiveNodes === []) {
+                continue;
+            }
+
+            $typeValues[$key]['astNode'] = DirectiveAstBuilder::buildEnumValueDefinitionNode($key, $directiveNodes);
         }
 
         parent::__construct([

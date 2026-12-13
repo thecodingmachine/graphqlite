@@ -44,6 +44,8 @@ final class AttributeTargetValidator
             ],
             DirectiveLocation::OBJECT => [Attribute::TARGET_CLASS => 'TARGET_CLASS'],
             DirectiveLocation::INPUT_OBJECT => [Attribute::TARGET_CLASS => 'TARGET_CLASS'],
+            DirectiveLocation::ENUM => [Attribute::TARGET_CLASS => 'TARGET_CLASS'],
+            DirectiveLocation::ENUM_VALUE => [Attribute::TARGET_CLASS_CONSTANT => 'TARGET_CLASS_CONSTANT'],
             // InterfaceLocationValidator, run first, lets another location through only on a builtIn: true directive.
             default => [],
         };

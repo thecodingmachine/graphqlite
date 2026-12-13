@@ -9,7 +9,7 @@ use TheCodingMachine\GraphQLite\Directives\DirectiveDefinition;
 use TheCodingMachine\GraphQLite\Directives\DirectiveLocation;
 use TheCodingMachine\GraphQLite\Directives\TypeSystemDirective;
 
-/** `builtIn: true` `@deprecated` declaring only ENUM_VALUE, a location GraphQLite doesn't apply; rejected. */
+/** `builtIn: true` `@deprecated` declaring only ARGUMENT_DEFINITION, a location GraphQLite doesn't apply; rejected. */
 #[Attribute(Attribute::TARGET_CLASS_CONSTANT)]
 final class UnappliedBuiltInDirective implements TypeSystemDirective
 {
@@ -17,7 +17,7 @@ final class UnappliedBuiltInDirective implements TypeSystemDirective
     {
         return new DirectiveDefinition(
             name: 'deprecated',
-            locations: [DirectiveLocation::ENUM_VALUE],
+            locations: [DirectiveLocation::ARGUMENT_DEFINITION],
             builtIn: true,
         );
     }

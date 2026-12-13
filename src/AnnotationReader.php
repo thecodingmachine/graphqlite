@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite;
 
+use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionEnumUnitCase;
 use ReflectionMethod;
@@ -24,6 +25,8 @@ use TheCodingMachine\GraphQLite\Annotations\ParameterAnnotations;
 use TheCodingMachine\GraphQLite\Annotations\SourceFieldInterface;
 use TheCodingMachine\GraphQLite\Annotations\Type;
 use TheCodingMachine\GraphQLite\Annotations\TypeInterface;
+use TheCodingMachine\GraphQLite\Directives\EnumTypeDirective;
+use TheCodingMachine\GraphQLite\Directives\EnumValueDirective;
 use TheCodingMachine\GraphQLite\Directives\InputObjectTypeDirective;
 use TheCodingMachine\GraphQLite\Directives\ObjectTypeDirective;
 
@@ -355,6 +358,33 @@ class AnnotationReader
     public function getInputObjectTypeDirectives(ReflectionClass $refClass): array
     {
         return array_values($this->getClassAnnotations($refClass, InputObjectTypeDirective::class, false));
+    }
+
+    /**
+     * The {@see EnumTypeDirective}s on an enum.
+     *
+     * @param ReflectionClass<T> $refClass
+     *
+     * @return list<EnumTypeDirective>
+     *
+     * @template T of object
+     */
+    public function getEnumTypeDirectives(ReflectionClass $refClass): array
+    {
+        return array_values($this->getClassAnnotations($refClass, EnumTypeDirective::class, false));
+    }
+
+    /**
+     * The {@see EnumValueDirective}s on an enum case.
+     *
+     * @return list<EnumValueDirective>
+     */
+    public function getEnumValueDirectives(ReflectionEnumUnitCase $refCase): array
+    {
+        return array_map(
+            static fn (ReflectionAttribute $attribute): EnumValueDirective => $attribute->newInstance(),
+            $refCase->getAttributes(EnumValueDirective::class, ReflectionAttribute::IS_INSTANCEOF),
+        );
     }
 
     public function getMiddlewareAnnotations(ReflectionMethod|ReflectionProperty $reflection): MiddlewareAnnotations

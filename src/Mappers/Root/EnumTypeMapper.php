@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite\Mappers\Root;
 
+use GraphQL\Language\AST\DirectiveNode;
 use GraphQL\Type\Definition\InputType;
 use GraphQL\Type\Definition\NamedType;
 use GraphQL\Type\Definition\OutputType;
@@ -17,6 +18,12 @@ use ReflectionMethod;
 use ReflectionProperty;
 use TheCodingMachine\GraphQLite\AnnotationReader;
 use TheCodingMachine\GraphQLite\Annotations\Type as TypeAnnotation;
+use TheCodingMachine\GraphQLite\Directives\BehavioralEnumTypeDirective;
+use TheCodingMachine\GraphQLite\Directives\BehavioralEnumValueDirective;
+use TheCodingMachine\GraphQLite\Directives\DirectiveAstBuilder;
+use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
+use TheCodingMachine\GraphQLite\Directives\EnumValueDirective;
+use TheCodingMachine\GraphQLite\Directives\Exceptions\InvalidDirectiveException;
 use TheCodingMachine\GraphQLite\Discovery\Cache\ClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Reflection\DocBlock\DocBlockFactory;
@@ -55,6 +62,8 @@ class EnumTypeMapper implements RootTypeMapperInterface
         private readonly ClassFinder $classFinder,
         private readonly ClassFinderComputedCache $classFinderComputedCache,
         private readonly DescriptionResolver $descriptionResolver = new DescriptionResolver(true),
+        private readonly DirectiveRegistry|null $directiveRegistry = null,
+        private readonly DirectiveAstBuilder|null $directiveAstBuilder = null,
     ) {
     }
 
@@ -142,9 +151,10 @@ class EnumTypeMapper implements RootTypeMapperInterface
         // Single pass: build an ExposedEnumCase for every case, resolving its metadata, and bucket
         // it by whether it carries #[EnumValue]. The moment any case is annotated the enum is in
         // opt-in mode and only the annotated bucket is exposed; otherwise every case is exposed.
-        /** @var list<ExposedEnumCase> $annotatedCases */
+        // Each case is bucketed with its directives, applied once the exposed bucket is known.
+        /** @var list<array{ExposedEnumCase, list<EnumValueDirective>}> $annotatedCases */
         $annotatedCases = [];
-        /** @var list<ExposedEnumCase> $unannotatedCases */
+        /** @var list<array{ExposedEnumCase, list<EnumValueDirective>}> $unannotatedCases */
         $unannotatedCases = [];
 
         foreach ($reflectionEnum->getCases() as $reflectionEnumCase) {
@@ -174,20 +184,70 @@ class EnumTypeMapper implements RootTypeMapperInterface
 
             $exposedCase = new ExposedEnumCase($reflectionEnumCase->getValue(), $description, $deprecationReason);
 
+            // Read for a hidden case too, so a directive misplaced on one is still refused.
+            $valueDirectives = $this->directiveRegistry?->enumValueDirectives($reflectionEnumCase) ?? [];
+
             if ($attribute !== null) {
-                $annotatedCases[] = $exposedCase;
+                $annotatedCases[] = [$exposedCase, $valueDirectives];
             } else {
-                $unannotatedCases[] = $exposedCase;
+                $unannotatedCases[] = [$exposedCase, $valueDirectives];
             }
         }
 
-        $exposedCases = $annotatedCases !== [] ? $annotatedCases : $unannotatedCases;
+        /** @var list<ExposedEnumCase> $exposedCases */
+        $exposedCases = [];
+        /** @var array<string, list<DirectiveNode>> $valueDirectiveNodes */
+        $valueDirectiveNodes = [];
+
+        // A hidden case's directives are never applied: its hooks don't run and it gets no AST node.
+        foreach ($annotatedCases !== [] ? $annotatedCases : $unannotatedCases as [$exposedCase, $valueDirectives]) {
+            $caseName = $exposedCase->case->name;
+
+            foreach ($valueDirectives as $directive) {
+                if (! $directive instanceof BehavioralEnumValueDirective) {
+                    continue;
+                }
+
+                $result = $directive->applyToEnumValue($exposedCase);
+                if ($result->case !== $exposedCase->case) {
+                    throw InvalidDirectiveException::changedEnumCase(
+                        $directive::class,
+                        $enumClass . '::' . $caseName,
+                        $result->case::class . '::' . $result->case->name,
+                    );
+                }
+                $exposedCase = $result;
+            }
+            if ($valueDirectives !== [] && $this->directiveAstBuilder !== null) {
+                $valueDirectiveNodes[$caseName] = $this->directiveAstBuilder->buildDirectiveNodes($valueDirectives);
+            }
+
+            $exposedCases[] = $exposedCase;
+        }
 
         if ($annotatedCases === []) {
             $this->warnEnumHasNoEnumValueAttribute($enumClass);
         }
 
-        $type = new EnumType($exposedCases, $typeName, $enumDescription, $useValues);
+        $type = new EnumType($exposedCases, $typeName, $enumDescription, $useValues, $valueDirectiveNodes);
+
+        $typeDirectives = $this->directiveRegistry?->enumTypeDirectives($reflectionEnum) ?? [];
+        foreach ($typeDirectives as $directive) {
+            if (! $directive instanceof BehavioralEnumTypeDirective) {
+                continue;
+            }
+
+            $type = $directive->applyToEnumType($type);
+            if ($type->name !== $typeName) {
+                throw InvalidDirectiveException::renamedEnumType($directive::class, $typeName, $type->name);
+            }
+        }
+        if ($typeDirectives !== [] && $this->directiveAstBuilder !== null) {
+            $type->astNode = DirectiveAstBuilder::buildEnumTypeDefinitionNode(
+                $type->name,
+                $this->directiveAstBuilder->buildDirectiveNodes($typeDirectives),
+            );
+        }
 
         return $this->cacheByName[$type->name] = $this->cacheByClass[$enumClass] = $type;
     }

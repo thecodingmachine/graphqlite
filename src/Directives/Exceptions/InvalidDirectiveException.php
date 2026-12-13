@@ -185,6 +185,27 @@ final class InvalidDirectiveException extends GraphQLRuntimeException
         ));
     }
 
+    /** Renaming would desync the enum mapper's caches; `#[Type(name:)]` is the way to name an enum. */
+    public static function renamedEnumType(string $directiveClass, string $originalName, string $newName): self
+    {
+        return new self(sprintf(
+            'Directive "%s" renamed enum type "%s" to "%s" in applyToEnumType(). Enum directives cannot rename the type; use #[Type(name: ...)] instead.',
+            $directiveClass,
+            $originalName,
+            $newName,
+        ));
+    }
+
+    public static function changedEnumCase(string $directiveClass, string $originalCase, string $returnedCase): self
+    {
+        return new self(sprintf(
+            'Directive "%s" returned case %s from applyToEnumValue() for case %s. Return the same case, changed only through withDescription() or withDeprecationReason().',
+            $directiveClass,
+            $returnedCase,
+            $originalCase,
+        ));
+    }
+
     /** @param list<DirectiveLocation> $locations */
     private static function locationList(array $locations): string
     {
