@@ -4,7 +4,9 @@ namespace TheCodingMachine\GraphQLite\Tests\Http;
 
 use GraphQL\Executor\ExecutionResult;
 use GraphQL\Server\ServerConfig;
+use GraphQL\Type\Schema;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -29,6 +31,7 @@ use function fwrite;
 use function json_decode;
 use function json_encode;
 use function rewind;
+use const JSON_UNESCAPED_UNICODE;
 
 class Psr15GraphQLMiddlewareBuilderTest extends TestCase
 {
@@ -64,6 +67,17 @@ class Psr15GraphQLMiddlewareBuilderTest extends TestCase
         $content = $middleware->process($request, $handler)->getBody()->getContents();
         $data = json_decode($content, true)['data'];
         $this->assertSame('Joe', $data['contacts'][0]['name']);
+    }
+
+    public function testSetJsonEncodeOptions() : void
+    {
+        $middlewareBuilder = new Psr15GraphQLMiddlewareBuilder(new Schema([]));
+        $this->assertSame($middlewareBuilder, $middlewareBuilder->setJsonEncodeOptions(JSON_UNESCAPED_UNICODE));
+
+        $middleware = $middlewareBuilder->createMiddleware();
+
+        $property = new ReflectionProperty($middleware, 'jsonEncodeOptions');
+        $this->assertSame(JSON_UNESCAPED_UNICODE, $property->getValue($middleware));
     }
 
     private function createRequest() : ServerRequest
