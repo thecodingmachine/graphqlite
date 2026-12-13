@@ -291,6 +291,16 @@ final class DirectivesEndToEndTest extends TestCase
         assert($speed instanceof EnumType);
 
         $this->assertNull($speed->getValue('overnight'));
+
+        // The hook of the directive on the hidden Sealed case throws when it runs.
+        $schema = $this->buildSchema('DirectivesHookOnHiddenEnumCase');
+        $schema->assertValid();
+
+        $envelope = $schema->getType('Envelope');
+        assert($envelope instanceof EnumType);
+
+        $this->assertNotNull($envelope->getValue('Open'));
+        $this->assertNull($envelope->getValue('Sealed'));
     }
 
     public function testRejectsMisplacedDirectiveOnAHiddenEnumCase(): void
