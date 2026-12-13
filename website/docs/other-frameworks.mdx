@@ -92,6 +92,8 @@ $factory->prodMode();
 // Enables dev-mode (this is the default mode: cache settings optimized for best developer experience).
 // This is a shortcut for `$schemaFactory->setGlobTtl(2)`
 $factory->devMode();
+// Both methods accept a boolean, to pick the mode from your configuration. `false` selects the other mode.
+$factory->devMode($isDevEnvironment);
 ```
 
 ### GraphQLite context
