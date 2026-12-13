@@ -16,7 +16,7 @@ final class FieldAndUnwiredLocationDirective implements FieldDirective
     public static function definition(): DirectiveDefinition
     {
         return new DirectiveDefinition(
-            name: 'fieldAndEnum',
+            name: 'fieldAndUnion',
             locations: [DirectiveLocation::FIELD_DEFINITION, DirectiveLocation::UNION],
         );
     }

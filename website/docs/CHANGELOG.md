@@ -36,7 +36,8 @@ sidebar_label: Changelog
   declare a directive at the `ENUM` or `ENUM_VALUE` location. Their behavioral variants change the
   built enum type or a case's metadata. `#[Deprecated]` now works on enum cases too. A directive
   for another location placed on an enum or one of its cases throws an `InvalidDirectiveException`.
-  See [Directives](directives.md). @michael-georgiadis
+  See [Directives](directives.md).
+  ([#857](https://github.com/thecodingmachine/graphqlite/pull/857)) @michael-georgiadis
 - The `json_encode()` flags of the PSR-15 middleware response are configurable with
   `Psr15GraphQLMiddlewareBuilder::setJsonEncodeOptions()` or the `jsonEncodeOptions` argument of
   `WebonyxGraphqlMiddleware`. With `JSON_UNESCAPED_UNICODE`, accented characters and emoji are no longer
