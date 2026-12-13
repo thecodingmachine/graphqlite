@@ -11,6 +11,7 @@ use GraphQL\Type\SchemaConfig;
 use Kcs\ClassFinder\Finder\ComposerFinder;
 use Kcs\ClassFinder\Finder\RecursiveFinder;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\Psr16Adapter;
 use Symfony\Component\Cache\Psr16Cache;
@@ -91,6 +92,23 @@ class SchemaFactoryTest extends TestCase
         $schema = $factory->createSchema();
 
         $this->doTestSchema($schema);
+    }
+
+    public function testDevModeAndProdModeAcceptFlag(): void
+    {
+        $factory = new SchemaFactory(
+            new Psr16Cache(new ArrayAdapter()),
+            new BasicAutoWiringContainer(new EmptyContainer()),
+        );
+        $devMode = new ReflectionProperty($factory, 'devMode');
+
+        $this->assertTrue($devMode->getValue($factory));
+        $this->assertFalse($devMode->getValue($factory->prodMode()));
+        $this->assertTrue($devMode->getValue($factory->devMode()));
+        $this->assertFalse($devMode->getValue($factory->devMode(false)));
+        $this->assertTrue($devMode->getValue($factory->prodMode(false)));
+        $this->assertFalse($devMode->getValue($factory->prodMode(true)));
+        $this->assertTrue($devMode->getValue($factory->devMode(true)));
     }
 
     public function testFinderInjectionWithValidMapper(): void
