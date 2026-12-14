@@ -6,9 +6,11 @@ on:
   push:
     branches:
       - master
+  # The changelog page is built from the releases, so publishing one, or correcting its notes, redeploys
   release:
     types:
-      - created
+      - published
+      - edited
 
 jobs:
 
@@ -20,6 +22,10 @@ jobs:
 
       - name: "Checkout"
         uses: "actions/checkout@v7"
+        with:
+          # A release event checks out its tag, and the site deployed for one must still be master's:
+          # editing the notes of an old release would otherwise publish that release's docs.
+          ref: "${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}"
 
       - name: "Setup NodeJS"
         uses: actions/setup-node@v7
@@ -33,6 +39,10 @@ jobs:
       - name: "Yarn build"
         run: yarn run build
         working-directory: "website"
+        env:
+          # For the changelog plugin's request to the GitHub API, whose unauthenticated rate limit is
+          # shared by every job on the runner's address
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: "Deploy website"
         if: "${{ github.event_name == 'push' || github.event_name == 'release' }}"

@@ -51,6 +51,7 @@ module.exports={
     ]
   ],
   "plugins": [
+    "./plugins/changelog",
     [
       "@docusaurus/plugin-client-redirects",
       {
@@ -58,6 +59,16 @@ module.exports={
           {
             "from": "/docs/annotations-reference",
             "to": "/docs/attributes-reference"
+          },
+          {
+            // Where the changelog was while each docs version carried its own copy
+            "from": [
+              "/docs/changelog",
+              "/docs/next/changelog",
+              ...["8.3.0", "8.2.0", "8.0.0", "7.0.0", "6.1", "6.0", "5.0", "4.3", "4.2", "4.1", "4.0"]
+                .map((version) => `/docs/${version}/changelog`)
+            ],
+            "to": "/changelog"
           }
         ]
       }
