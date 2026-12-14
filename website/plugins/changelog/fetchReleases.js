@@ -25,8 +25,8 @@ async function fetchReleases(repository) {
 
     if (!response.ok) {
       throw new Error(
-        `The changelog is built from the GitHub releases, and GitHub answered ${response.status} `
-        + `${response.statusText}. Set GITHUB_TOKEN if the unauthenticated rate limit is used up.`,
+        `The changelog is built from the GitHub releases, and GitHub answered with status `
+        + `${response.status}. Set GITHUB_TOKEN if the unauthenticated rate limit is used up.`,
       );
     }
 
