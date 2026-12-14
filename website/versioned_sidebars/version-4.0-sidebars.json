@@ -181,9 +181,8 @@
           "id": "version-4.0/semver"
         },
         {
-          "type": "link",
-          "label": "Changelog",
-          "href": "/changelog"
+          "type": "doc",
+          "id": "version-4.0/changelog"
         }
       ]
     }

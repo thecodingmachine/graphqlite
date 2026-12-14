@@ -53,11 +53,7 @@
       "doctrine-annotations-attributes",
       "attributes-reference",
       "semver",
-      {
-        "type": "link",
-        "label": "Changelog",
-        "href": "/changelog"
-      }
+      "changelog"
     ]
   }
 }

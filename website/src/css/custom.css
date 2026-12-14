@@ -24,6 +24,12 @@
 @media only screen and (min-width: 1500px) {
 }
 
+/* ----- CHANGELOG ----- */
+/* Its doc file only mounts the release notes, so the file's last update says nothing about them */
+.docs-doc-id-changelog .theme-doc-footer {
+    display: none;
+}
+
 /* ----- HEADER/NAVBAR ----- */
 nav.navbar {
     background-color: #ee4036;

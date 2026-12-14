@@ -31,7 +31,7 @@ $ docusaurus docs:version 1.1.0
 
 ## Changelog
 
-The [changelog](https://graphqlite.thecodingmachine.io/changelog) is built from the [GitHub releases](https://github.com/thecodingmachine/graphqlite/releases) by the plugin in `plugins/changelog`, each time the site is built.  There is no changelog file: the notes of a release are written in the release, and publishing a release or editing its notes deploys the site again.
+The [changelog](https://graphqlite.thecodingmachine.io/docs/changelog) is built from the [GitHub releases](https://github.com/thecodingmachine/graphqlite/releases) each time the site is built.  The plugin in `plugins/changelog` fetches them, and `docs/changelog.mdx` shows them in the docs; every docs version carries that same file, so the changelog sits in each version's sidebar.  The notes of a release are written in the release and nowhere else, and publishing a release or editing its notes deploys the site again.
 
 Write the notes under the headings that apply:
 
@@ -53,6 +53,6 @@ Write the notes under the headings that apply:
 ## Miscellaneous
 ```
 
-Link a documentation page by its full URL, since the notes are read on GitHub as well as on the website.
+Link a documentation page by its full URL, since the notes are read on GitHub as well as on the website.  Keep each entry on one line: GitHub breaks the line wherever the notes do.
 
 Building the site requests the releases from the GitHub API.  Set `GITHUB_TOKEN` if the unauthenticated rate limit is used up.
