@@ -1,5 +1,4 @@
-@media (min-width: 997px) {
-  .wrapper {
-    justify-content: center;
-  }
+/* Keeps a release reached by its link clear of the sticky navbar, as the theme does for a doc's headings */
+.release {
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 0.5rem);
 }

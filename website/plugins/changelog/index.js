@@ -2,13 +2,14 @@ const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
 /**
- * Builds the /changelog page from the GitHub releases, the only place release notes are written
+ * Fetches the GitHub releases, the only place release notes are written, for the Changelog doc of
+ * each docs version
  *
  * The notes are fetched as the HTML GitHub renders, not as Markdown: Docusaurus parses Markdown as
  * MDX, where a stray `<` or `{` in a release body fails the site build.
  */
 module.exports = function changelogPlugin(context) {
-  const { organizationName, projectName, baseUrl } = context.siteConfig;
+  const { organizationName, projectName } = context.siteConfig;
 
   return {
     name: 'changelog',
@@ -28,15 +29,9 @@ module.exports = function changelogPlugin(context) {
         .sort((a, b) => compareVersions(b.version, a.version));
     },
 
+    // Read by the Changelog component as @generated/changelog/default/releases.json
     async contentLoaded({ content, actions }) {
-      const releases = await actions.createData('releases.json', JSON.stringify(content));
-
-      actions.addRoute({
-        path: `${baseUrl}changelog`,
-        component: '@site/plugins/changelog/Changelog.js',
-        modules: { releases },
-        exact: true,
-      });
+      await actions.createData('releases.json', JSON.stringify(content));
     },
   };
 };
