@@ -143,6 +143,9 @@ jobs:
         if: "steps.decide.outputs.skip == 'false'"
         run: "yarn run build"
         working-directory: "website"
+        env:
+          # For the changelog plugin's request to the GitHub API
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: "Open the pull request"
         if: "steps.decide.outputs.skip == 'false'"

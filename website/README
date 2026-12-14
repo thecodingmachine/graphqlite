@@ -19,36 +19,40 @@ Firstly, doc versions are cached in the `versioned_docs` directory.  Meanwhile, 
 
 The [versioning section of the Docusaurus documentation](https://docusaurus.io/docs/versioning) covers this is more detail, but the following is related to our specific implementation:
 
-### Steps to Create and Deploy a new Version
+### Cutting a Version
 
-*All command paths are relative to the `website` directory.  Ensure that you have `./node_modules/.bin` added to your path.*
+The `Docs version cut` workflow runs when a release is published.  When `docs` differs from the latest snapshot, it runs `docusaurus docs:version` for the release and opens a pull request with the result.  To cut one by hand, from the `website` directory:
 
-1. Firstly, you need to update the `docs/CHANGELOG.md` file with the updates for the release.  The best way to do this is to review all the `is:merged` PRs since the last release.  Here is an example entry format:
-
-```markdown
-## 1.0.0
-
-### Dependencies:
-
-- #000 Upgraded to Symfony 69
-
-### Breaking Change:
-
-- #000 Dropped PHP support
-
-### New Features:
-
-- #000 Added support for the new GraphQL spec fork
-
-### Miscellaneous:
-
-- Added John Doe as a maintainer
+```bash
+$ docusaurus docs:version 1.1.0
 ```
 
-2. Next, you'll need to tag a new version with Docusaurus, which will cache a copy of the documentation in the `versioned_docs` directory, update the `versioned_sidebars`, and update the `versions.json` file.
+*Be sure to include the X.X.X in the version, not just X.*
 
-    ```bash
-    $ docusaurus docs:version 1.1
-    ```
-    *Be sure to include the X.X.X in the version, not just X.*
-3. Technically, you're done, just commit these changes and the CI workflow will deploy when merged into `master`.
+## Changelog
+
+The [changelog](https://graphqlite.thecodingmachine.io/changelog) is built from the [GitHub releases](https://github.com/thecodingmachine/graphqlite/releases) by the plugin in `plugins/changelog`, each time the site is built.  There is no changelog file: the notes of a release are written in the release, and publishing a release or editing its notes deploys the site again.
+
+Write the notes under the headings that apply:
+
+```markdown
+## Breaking Changes
+
+- Dropped support for PHP 8.1. **Migration**: upgrade to PHP 8.2. (#000) @johndoe
+
+## New Features
+
+- Added support for the new GraphQL spec fork. (#000) @johndoe
+
+## Improvements
+
+## Bug Fixes
+
+## Dependencies
+
+## Miscellaneous
+```
+
+Link a documentation page by its full URL, since the notes are read on GitHub as well as on the website.
+
+Building the site requests the releases from the GitHub API.  Set `GITHUB_TOKEN` if the unauthenticated rate limit is used up.
