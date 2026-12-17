@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite\Tests\Integration;
 
+use Composer\InstalledVersions;
 use GraphQL\Error\DebugFlag;
 use GraphQL\GraphQL;
 use GraphQL\Type\Definition\InputObjectType;
@@ -12,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use TheCodingMachine\GraphQLite\Schema;
 
 use function assert;
+use function version_compare;
 
 /** How a PHP parameter's default and nullability map to a GraphQL argument or input field. */
 class DefaultValueTest extends IntegrationTestCase
@@ -136,8 +138,7 @@ class DefaultValueTest extends IntegrationTestCase
     }
 
     /**
-     * GraphQL lets these nulls through: the type is nullable to keep the field optional, or webonyx passes a null
-     * variable to a non-null field with a default when it sits in an input literal.
+     * GraphQL lets these nulls through, because the type is nullable to keep the field optional.
      *
      * @param array<string, mixed> $variables
      */
@@ -162,22 +163,49 @@ class DefaultValueTest extends IntegrationTestCase
             [],
             'views',
         ];
+    }
 
-        yield 'null variable for a factory parameter, scalar' => [
+    /**
+     * A null variable for a non-null field with a default, inside an input literal. webonyx refuses it from
+     * 15.53.3. Before that it passed the null on, and GraphQLite refused it.
+     *
+     * @param array<string, mixed> $variables
+     */
+    #[DataProvider('nullVariableInInputLiteralProvider')]
+    public function testNullVariableInInputLiteralIsRefused(string $query, array $variables, string $argument, string $field): void
+    {
+        $errors = GraphQL::executeQuery($this->getSchema(), $query, variableValues: $variables)
+            ->toArray(DebugFlag::RETHROW_UNSAFE_EXCEPTIONS)['errors'];
+        $this->assertCount(1, $errors);
+
+        $webonyx = InstalledVersions::getVersion('webonyx/graphql-php');
+        $expected = $webonyx !== null && version_compare($webonyx, '15.53.3', '>=')
+            ? 'Argument "' . $argument . '" has invalid value { ' . $field . ': $' . $field . ' }.'
+            : "Argument '" . $field . "' may be omitted but cannot be null";
+        $this->assertSame($expected, $errors[0]['message']);
+    }
+
+    /** @return iterable<string, array{string, array<string, mixed>, string, string}> */
+    public static function nullVariableInInputLiteralProvider(): iterable
+    {
+        yield 'factory parameter, scalar' => [
             'query($limit: Int) { searchArticles(search: { limit: $limit }) }',
             ['limit' => null],
+            'search',
             'limit',
         ];
 
-        yield 'null variable for a factory parameter, list' => [
+        yield 'factory parameter, list' => [
             'query($tags: [String!]) { searchArticles(search: { tags: $tags }) }',
             ['tags' => null],
+            'search',
             'tags',
         ];
 
-        yield 'null variable for an input property' => [
+        yield 'input property' => [
             'query($limit: Int) { sortArticles(sort: { limit: $limit }) }',
             ['limit' => null],
+            'sort',
             'limit',
         ];
     }
