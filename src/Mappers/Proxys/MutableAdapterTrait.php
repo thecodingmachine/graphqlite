@@ -12,6 +12,7 @@ use GraphQL\Type\Definition\ObjectType;
 use RuntimeException;
 use TheCodingMachine\GraphQLite\Types\MutableInterface;
 use TheCodingMachine\GraphQLite\Types\NoFieldsException;
+use function array_keys;
 use function get_class;
 
 /**
@@ -68,7 +69,24 @@ trait MutableAdapterTrait
             throw new RuntimeException('You must freeze() a '.get_class($this).' before fetching its fields.');
         }
 
-        return $this->type->getField($name);
+        $field = $this->findField($name);
+        if ($field === null) {
+            throw new InvariantViolation('Field "' . $name . '" is not defined for type "' . $this->name . '"');
+        }
+
+        return $field;
+    }
+
+    /** Reads the merged fields, so the executor sees fields added by #[ExtendType]. */
+    public function findField(string $name): FieldDefinition|null
+    {
+        return $this->getFields()[$name] ?? null;
+    }
+
+    /** @return array<int, string> */
+    public function getFieldNames(): array
+    {
+        return array_keys($this->getFields());
     }
 
     /**
@@ -82,7 +100,7 @@ trait MutableAdapterTrait
             throw new RuntimeException('You must freeze() a '.get_class($this).' before fetching its fields.');
         }
 
-        return $this->type->hasField($name);
+        return isset($this->getFields()[$name]);
     }
 
     /**
