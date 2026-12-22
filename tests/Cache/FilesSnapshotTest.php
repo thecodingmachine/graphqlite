@@ -10,6 +10,9 @@ use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooType;
 
 use function Safe\touch;
 use function Safe\filemtime;
+use function Safe\tempnam;
+use function Safe\unlink;
+use function sys_get_temp_dir;
 
 #[CoversClass(FilesSnapshot::class)]
 class FilesSnapshotTest extends TestCase
@@ -94,6 +97,18 @@ class FilesSnapshotTest extends TestCase
         self::assertFalse($snapshot->changed());
         
         $this->touch($existingFile);
+
+        self::assertTrue($snapshot->changed());
+    }
+
+    public function testTreatsDeletedFileAsChanged(): void
+    {
+        $fileName = tempnam(sys_get_temp_dir(), 'graphqlite');
+        $snapshot = FilesSnapshot::for([$fileName]);
+
+        self::assertFalse($snapshot->changed());
+
+        unlink($fileName);
 
         self::assertTrue($snapshot->changed());
     }

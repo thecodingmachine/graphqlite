@@ -81,7 +81,7 @@ class FilesSnapshot
     public function changed(): bool
     {
         foreach ($this->dependencies as $filename => $modificationTime) {
-            if ($modificationTime !== filemtime($filename)) {
+            if (! is_file($filename) || $modificationTime !== filemtime($filename)) {
                 return true;
             }
         }
