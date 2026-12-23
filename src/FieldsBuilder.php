@@ -198,7 +198,11 @@ class FieldsBuilder
 
     private function getDeclaredName(AbstractGraphQLElement $annotation, ReflectionMethod $refMethod): string
     {
-        return $annotation->getName() ?: $this->namingStrategy->getFieldNameFromMethodName($refMethod->getName());
+        $name = $annotation->getName();
+
+        return $name === null || $name === ''
+            ? $this->namingStrategy->getFieldNameFromMethodName($refMethod->getName())
+            : $name;
     }
 
     /**
@@ -389,7 +393,7 @@ class FieldsBuilder
     }
 
     /**
-     * @param object|class-string<object> $controller The controller instance, or the name of the source class name
+     * @param object|class-string $controller The controller instance, or the name of the source class name
      * @param class-string<AbstractGraphQLElement> $annotationName
      * @param bool $injectSource Whether to inject the source object or not as the first argument. True for @Field (unless @Type has no class attribute), false for @Query, @Mutation, and @Subscription.
      * @param string|null $typeName Type name for which fields should be extracted for.
@@ -403,7 +407,7 @@ class FieldsBuilder
      *
      * @phpstan-ignore-next-line - simple-cache < 2.0 issue
      */
-    private function getFieldsByAnnotations($controller, string $annotationName, bool $injectSource, string|null $typeName = null, string|null $declaredName = null): array
+    private function getFieldsByAnnotations(object|string $controller, string $annotationName, bool $injectSource, string|null $typeName = null, string|null $declaredName = null): array
     {
         $refClass = new ReflectionClass($controller);
         /** @var array<string, FieldDefinition> $queryList */

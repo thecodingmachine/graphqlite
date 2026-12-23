@@ -36,9 +36,9 @@ final class GlobControllerQueryProvider implements LazyQueryProviderInterface
      * The field names are the declared ones, before any field middleware runs. An operation type is left out when two of
      * its fields are declared under one name, so that the complete list is built, which refuses the duplicate.
      *
-     * @var ControllerIndex
+     * @var ControllerIndex|null
      */
-    private array $index;
+    private array|null $index = null;
 
     private AggregateControllerQueryProvider|null $aggregateControllerQueryProvider = null;
 

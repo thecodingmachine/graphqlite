@@ -27,7 +27,7 @@ trait MutableTrait
      * @var array<string,FieldDefinition>|null
      */
     private array|null $addedFields = null;
-    /** @var class-string<object>|null */
+    /** @var class-string|null */
     private string|null $className  = null;
 
     public function freeze(): void
@@ -101,7 +101,7 @@ trait MutableTrait
     /**
      * Returns the PHP class mapping this GraphQL type (if any)
      *
-     * @return class-string<object>|null
+     * @return class-string|null
      */
     public function getMappedClassName(): string|null
     {
@@ -113,7 +113,7 @@ trait MutableTrait
      *
      * @internal
      *
-     * @param class-string<object> $className
+     * @param class-string $className
      */
     public function setMappedClassName(string $className): void
     {

@@ -152,7 +152,7 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     /**
      * Returns the class that maps to this very type, or null if the type is only reachable by its name.
      *
-     * @return class-string<object>|null
+     * @return class-string|null
      */
     private function findClassWithDefaultType(MutableObjectType|MutableInterfaceType $type): string|null
     {
