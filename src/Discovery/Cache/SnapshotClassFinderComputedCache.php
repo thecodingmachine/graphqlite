@@ -244,9 +244,10 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
         }
 
         // The finder may only know its version now that it has been iterated. One it knew before is kept, as a file
-        // added since then may be missing from the entries.
+        // added since then may be missing from the entries. A file that went missing while iterating leaves none.
         if ($classFinder instanceof VersionedClassFinder) {
-            $version ??= $classFinder->filesVersion();
+            $versionOnceIterated = $classFinder->filesVersion();
+            $version = $versionOnceIterated === null ? null : $version ?? $versionOnceIterated;
         }
 
         if ($changed || $version !== $previous['version']) {

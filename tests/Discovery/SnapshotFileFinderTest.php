@@ -121,6 +121,67 @@ class SnapshotFileFinderTest extends TestCase
         self::assertSame($before, $this->request());
     }
 
+    /** An editor saves by writing a temporary file and renaming it over the original. */
+    public function testFileReplacedByOneOfTheSameName(): void
+    {
+        $before = $this->request();
+        self::assertNotNull($before[0]);
+
+        file_put_contents($this->directory . '/src/Types/A.php~', '<?php // edited');
+        rename($this->directory . '/src/Types/A.php~', $this->directory . '/src/Types/A.php');
+
+        // Known without iterating the finder, even though the directory has only just changed.
+        self::assertSame($before[0], $this->finder()->filesVersion());
+        self::assertSame($before, $this->request());
+
+        $this->letTimePass();
+
+        self::assertSame($before[0], $this->finder()->filesVersion());
+        self::assertSame($before, $this->request());
+    }
+
+    public function testFileDeletedAndWrittenAgain(): void
+    {
+        $before = $this->request();
+
+        unlink($this->directory . '/src/Types/A.php');
+        file_put_contents($this->directory . '/src/Types/A.php', '<?php // edited');
+
+        self::assertSame($before, $this->request());
+    }
+
+    public function testDirectoryTimeMovedWithTheSameFiles(): void
+    {
+        $before = $this->request();
+        $time = time() - 500;
+        touch($this->directory . '/src/Types', $time);
+
+        self::assertSame($before[0], $this->finder()->filesVersion());
+
+        // The list is stored with the new time without iterating the finder, so only another walk could find this file.
+        file_put_contents($this->directory . '/src/Types/C.php', '<?php');
+        touch($this->directory . '/src/Types', $time);
+
+        self::assertSame($before, $this->request());
+    }
+
+    public function testListedFileIsMissingWhileIterating(): void
+    {
+        $before = $this->request();
+        $finder = $this->finder();
+
+        self::assertSame($before[0], $finder->filesVersion());
+
+        rename($this->directory . '/src/Types/A.php', $this->directory . '/A.php');
+
+        self::assertNotContains('/src/Types/A.php', $this->files($finder));
+        self::assertNull($finder->filesVersion());
+
+        rename($this->directory . '/A.php', $this->directory . '/src/Types/A.php');
+
+        self::assertSame($before, $this->request());
+    }
+
     public function testAddedFile(): void
     {
         $this->assertChange(
@@ -238,6 +299,22 @@ class SnapshotFileFinderTest extends TestCase
         );
     }
 
+    public function testLinkLedToAnotherDirectoryWithTheSameFiles(): void
+    {
+        foreach (['One', 'Two'] as $name) {
+            mkdir($this->directory . '/releases/' . $name, recursive: true);
+            file_put_contents($this->directory . '/releases/' . $name . '/C.php', '<?php');
+        }
+
+        symlink($this->directory . '/releases/One', $this->directory . '/current');
+        symlink($this->directory . '/current', $this->directory . '/src/Types/Release');
+        $this->letTimePass();
+
+        $this->assertChange(
+            fn () => $this->execute('ln', '-sfn', $this->directory . '/releases/Two', $this->directory . '/current'),
+        );
+    }
+
     public function testUnreadableFileBecomesReadable(): void
     {
         $file = $this->directory . '/src/Types/A.php';
@@ -332,20 +409,24 @@ class SnapshotFileFinderTest extends TestCase
 
         [$version, $files] = $this->request();
 
-        self::assertNull($version);
+        self::assertNotNull($version);
 
+        // The list wasn't stored, as the time of the directory can't tell that this file was added.
         file_put_contents($this->directory . '/src/Types/C.php', '<?php');
         touch($this->directory . '/src/Types', $time);
 
-        [$version, $filesAfter] = $this->request();
+        self::assertNull($this->finder()->filesVersion());
 
-        self::assertNull($version);
+        [$versionAfter, $filesAfter] = $this->request();
+
+        self::assertNotNull($versionAfter);
+        self::assertNotSame($version, $versionAfter);
         self::assertSame([...$files, '/src/Types/C.php'], $filesAfter);
 
         $this->letTimePass();
 
-        self::assertNotNull($this->request()[0]);
-        self::assertNotNull($this->finder()->filesVersion());
+        self::assertSame([$versionAfter, $filesAfter], $this->request());
+        self::assertSame($versionAfter, $this->finder()->filesVersion());
     }
 
     /** The clock of a mounted filesystem may run behind, and some filesystems only keep even seconds. */
@@ -358,10 +439,10 @@ class SnapshotFileFinderTest extends TestCase
             $this->cache->clear();
             $time = time();
             touch($this->directory . '/src/Types', $time - $secondsBefore);
-            [$version] = $this->request();
+            $this->request();
         } while ($time !== time());
 
-        self::assertNull($version);
+        // Nothing was stored, so the next request has no list to go by.
         self::assertNull($this->finder()->filesVersion());
     }
 

@@ -6,17 +6,23 @@ namespace TheCodingMachine\GraphQLite\Tests\Discovery\Cache;
 
 use ArrayObject;
 use Composer\Autoload\ClassLoader;
+use FilesystemIterator;
 use Kcs\ClassFinder\Finder\ComposerFinder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\SimpleCache\CacheInterface;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\Cache\SnapshotClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
+use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\VersionedClassFinder;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\TestType;
@@ -26,17 +32,22 @@ use TheCodingMachine\GraphQLite\Tests\Loggers\ExceptionLogger;
 use Traversable;
 
 use function array_keys;
+use function array_map;
 use function array_values;
 use function clearstatcache;
+use function iterator_to_array;
+use function Safe\file_get_contents;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
 use function Safe\mkdir;
 use function Safe\realpath;
+use function Safe\rename;
 use function Safe\rmdir;
 use function Safe\symlink;
 use function Safe\touch;
 use function Safe\unlink;
 use function sys_get_temp_dir;
+use function time;
 use function uniqid;
 
 #[CoversClass(SnapshotClassFinderComputedCache::class)]
@@ -55,6 +66,8 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
     /** @var list<string> Classes given to $map since the last build */
     private array $mapped = [];
 
+    private int $timesMovedBack = 0;
+
     protected function setUp(): void
     {
         $this->cache = new Psr16Cache(new ArrayAdapter());
@@ -72,8 +85,8 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['Base', 'Child', 'Other', 'NoClass'] as $name) {
-            unlink($this->path($name));
+        foreach ($this->paths() as $path => $file) {
+            $file->isDir() ? rmdir($path) : unlink($path);
         }
 
         rmdir($this->directory);
@@ -380,6 +393,84 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
         }
     }
 
+    /** An editor saves by writing a temporary file and renaming it over the original, which moves the directory's time. */
+    public function testMapsOnlyTheFileThatWasReplaced(): void
+    {
+        $this->moveTimesBack();
+        $keys = ['one', 'two', 'three'];
+        $this->build($this->directoryFinder($this->cache), $keys);
+        $this->assertCount(3, $this->iterations);
+
+        file_put_contents($this->path('Other') . '~', file_get_contents($this->path('Other')));
+        rename($this->path('Other') . '~', $this->path('Other'));
+
+        $this->assertEqualsCanonicalizing(['Base', 'Child', 'Other'], $this->build($this->directoryFinder($this->cache), $keys));
+        $this->assertSame(['Other', 'Other', 'Other'], $this->mapped);
+
+        // One for the file that was replaced, where going through all the files takes one for each list.
+        $this->assertCount(4, $this->iterations);
+        $this->assertSame([$this->path('Other')], $this->iterations[3]);
+
+        $this->build($this->directoryFinder($this->cache), $keys);
+        $this->assertSame([], $this->mapped);
+        $this->assertCount(4, $this->iterations);
+    }
+
+    public function testDirectoryTimeMovedWithTheSameFiles(): void
+    {
+        $this->moveTimesBack();
+        $this->build($this->directoryFinder($this->cache), ['one', 'two']);
+        $this->touch($this->directory);
+
+        $this->build($this->directoryFinder($this->cache), ['one', 'two']);
+        $this->assertSame([], $this->mapped);
+        $this->assertCount(2, $this->iterations);
+    }
+
+    public function testFileMissingWhileIteratingComesBack(): void
+    {
+        $this->moveTimesBack();
+        $this->build($this->directoryFinder($this->cache));
+
+        // Goes missing after the list of files was checked, the way it does while a branch is switched.
+        $finder = $this->directoryFinder($this->cache);
+        $this->assertNotNull($finder->filesVersion());
+        rename($this->path('Other'), $this->directory . '-Other');
+        $this->assertEqualsCanonicalizing(['Base', 'Child'], $this->build($finder, ['another']));
+
+        rename($this->directory . '-Other', $this->path('Other'));
+        $this->assertEqualsCanonicalizing(['Base', 'Child', 'Other'], $this->build($this->directoryFinder($this->cache), ['another']));
+    }
+
+    /** Each write to the cache moves the time of a scanned directory, and the first ones add files to it. */
+    public function testCacheInsideTheScannedDirectorySettles(): void
+    {
+        $keys = ['one', 'two'];
+        $build = function () use ($keys): array {
+            $this->moveTimesBack();
+            $this->cache = new Psr16Cache(new FilesystemAdapter(directory: $this->directory . '/cache'));
+
+            return $this->build($this->directoryFinder($this->cache), $keys);
+        };
+        $storedLists = fn (): array => array_map(fn (string $key) => $this->cache->get($key . '.hash.versionedEntries'), $keys);
+
+        // The first build adds the lists to the cache. The second one adds the list of files, which the first couldn't
+        // store as the cache had just made its directory. The third one is the last to find a new file.
+        for ($i = 0; $i < 3; $i++) {
+            $build();
+        }
+
+        $this->assertCount(6, $this->iterations);
+        $settledLists = $storedLists();
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertEqualsCanonicalizing(['Base', 'Child', 'Other'], $build());
+            $this->assertSame([], $this->mapped);
+            $this->assertCount(6, $this->iterations);
+            $this->assertEquals($settledLists, $storedLists());
+        }
+    }
+
     /**
      * Computes the lists the way one schema build does, and returns the last one.
      *
@@ -491,6 +582,90 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
                 return $this->state['version'];
             }
         };
+    }
+
+    /** A finder of the classes of the test that looks for the files in their directory. */
+    private function directoryFinder(CacheInterface $cache): VersionedClassFinder
+    {
+        $loader = new ClassLoader();
+        $loader->addPsr4($this->namespace . '\\', $this->directory);
+        $fileFinder = new SnapshotFileFinder($cache, 'hash', new ModificationTimes(), $loader);
+        $finder = new KcsClassFinder(
+            (new ComposerFinder($loader))->withFileFinder($fileFinder)->inNamespace($this->namespace),
+            'hash',
+            $fileFinder,
+        );
+
+        return new class ($finder, $finder, $this->iterations) implements VersionedClassFinder {
+            /** @param ArrayObject<int, list<string>> $iterations */
+            public function __construct(
+                private readonly KcsClassFinder $finder,
+                private ClassFinder $filteredFinder,
+                private readonly ArrayObject $iterations,
+            ) {
+            }
+
+            public function withPathFilter(callable $filter): ClassFinder
+            {
+                $that = clone $this;
+                $that->filteredFinder = $this->finder->withPathFilter(function (string $path) use ($filter): bool {
+                    if (! $filter($path)) {
+                        return false;
+                    }
+
+                    $iteration = $this->iterations->count() - 1;
+                    $this->iterations[$iteration] = [...$this->iterations[$iteration], $path];
+
+                    return true;
+                });
+
+                return $that;
+            }
+
+            /** @return Traversable<class-string, ReflectionClass<object>> */
+            public function getIterator(): Traversable
+            {
+                $this->iterations[] = [];
+
+                yield from $this->filteredFinder;
+            }
+
+            public function hash(): string
+            {
+                return $this->finder->hash();
+            }
+
+            public function filesVersion(): string|null
+            {
+                return $this->finder->filesVersion();
+            }
+        };
+    }
+
+    /** Makes what was just written look old enough for its time to be trusted, a new time for each call. */
+    private function moveTimesBack(): void
+    {
+        clearstatcache();
+        $time = time() - 1000 + $this->timesMovedBack++;
+
+        foreach ([...array_keys(iterator_to_array($this->paths())), $this->directory] as $path) {
+            if (filemtime($path) < time() - 100) {
+                continue;
+            }
+
+            touch($path, $time);
+        }
+
+        clearstatcache();
+    }
+
+    /** @return RecursiveIteratorIterator<RecursiveDirectoryIterator> */
+    private function paths(): RecursiveIteratorIterator
+    {
+        return new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->directory, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
     }
 
     private function path(string $name): string

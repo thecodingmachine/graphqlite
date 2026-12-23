@@ -15,6 +15,7 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 
+use function array_keys;
 use function assert;
 use function clearstatcache;
 use function dirname;
@@ -23,10 +24,12 @@ use function is_dir;
 use function is_file;
 use function is_link;
 use function is_readable;
+use function ksort;
 use function md5;
 use function realpath;
 use function Safe\glob;
 use function serialize;
+use function sort;
 use function str_ends_with;
 use function strtolower;
 use function time;
@@ -60,8 +63,11 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     private string $loaders = '';
 
-    /** @var array<string, int|false> Modification times of the directories and autoload maps, false for a missing one */
-    private array $times = [];
+    /** @var array<string, int|false> Modification times of the autoload maps, false for a missing one */
+    private array $mapTimes = [];
+
+    /** @var array<string, int|false> Modification times of the directories, false for a missing one */
+    private array $directoryTimes = [];
 
     /** @var array<string, string|false> Real paths of the searched directories and of links, false for a missing one */
     private array $realPaths = [];
@@ -98,11 +104,19 @@ final class SnapshotFileFinder implements FileFinderInterface
         }
 
         foreach ($this->files[$pattern] as $file) {
+            // It may have gone since the walk, and be back by the next request with the list still the same.
+            $this->checkReadable($file);
+
             yield $file => new SplFileInfo($file);
         }
     }
 
-    /** Returns null until every pattern has been searched, or when a file could still be added without being noticed. */
+    /**
+     * Identifies the files, however recent they are and whatever the times of their directories.
+     *
+     * Returns null until every pattern has been searched, unless a stored list tells which ones there are. Also null
+     * when a file can't be read, or when an autoload map could still change without being noticed.
+     */
     public function version(): string|null
     {
         $this->load();
@@ -110,24 +124,51 @@ final class SnapshotFileFinder implements FileFinderInterface
         return $this->version;
     }
 
-    /** Stores the list. To be called once every pattern has been searched, as a partial list would hide files. */
+    /**
+     * Stores the list, unless a directory has changed too recently for its time to be trusted. To be called once every
+     * pattern has been searched, as a partial list would hide files.
+     */
     public function save(): void
     {
         $this->load();
 
-        if ($this->version !== null || $this->foundUnreadableFile || ! $this->canTrustTimes()) {
+        if ($this->version !== null || $this->foundUnreadableFile || ! $this->canTrust($this->mapTimes)) {
             return;
         }
 
-        $this->version = md5(serialize([$this->loaders, $this->times, $this->realPaths, $this->files]));
+        $this->version = $this->filesHash();
+
+        if (! $this->canTrust($this->directoryTimes)) {
+            return;
+        }
 
         $this->cache->set($this->cacheKey, [
             'version' => $this->version,
             'loaders' => $this->loaders,
-            'times' => $this->times,
+            'mapTimes' => $this->mapTimes,
+            'directoryTimes' => $this->directoryTimes,
             'realPaths' => $this->realPaths,
             'files' => $this->files,
         ]);
+    }
+
+    /**
+     * Leaves out the times of the directories, which also move when a file is replaced by one of the same name. The
+     * order in which a directory lists its files may change then too.
+     */
+    private function filesHash(): string
+    {
+        $realPaths = $this->realPaths;
+        ksort($realPaths);
+
+        $filesPerPattern = $this->files;
+        ksort($filesPerPattern);
+
+        foreach ($filesPerPattern as &$files) {
+            sort($files);
+        }
+
+        return md5(serialize([$this->loaders, $this->mapTimes, $realPaths, $filesPerPattern]));
     }
 
     private function load(): void
@@ -144,12 +185,15 @@ final class SnapshotFileFinder implements FileFinderInterface
         // serves many requests.
         clearstatcache(true);
 
-        /** @var array{version: string, loaders: string, times: array<string, int|false>, realPaths: array<string, string|false>, files: array<string, list<string>>}|null $record */
+        /** @var array{version: string, loaders: string, mapTimes: array<string, int|false>, directoryTimes: array<string, int|false>, realPaths: array<string, string|false>, files: array<string, list<string>>}|null $record */
         $record = $this->cache->get($this->cacheKey);
 
-        if ($record !== null && $record['loaders'] === $this->loaders && ! $this->moved($record['times'], $record['realPaths'])) {
+        $isOfSameLoaders = $record !== null && $record['loaders'] === $this->loaders;
+
+        if ($isOfSameLoaders && ! $this->moved($record['mapTimes'] + $record['directoryTimes'], $record['realPaths'])) {
             $this->version = $record['version'];
-            $this->times = $record['times'];
+            $this->mapTimes = $record['mapTimes'];
+            $this->directoryTimes = $record['directoryTimes'];
             $this->realPaths = $record['realPaths'];
             $this->files = $record['files'];
 
@@ -158,9 +202,21 @@ final class SnapshotFileFinder implements FileFinderInterface
 
         foreach (ClassLoader::getRegisteredLoaders() as $vendorDir => $loader) {
             foreach (self::AUTOLOAD_MAPS as $map) {
-                $this->recordTime($vendorDir . '/composer/' . $map);
+                $path = $vendorDir . '/composer/' . $map;
+                $this->mapTimes[$path] = $this->modificationTimes->of($path);
             }
         }
+
+        if (! $isOfSameLoaders) {
+            return;
+        }
+
+        // The same loaders are searched for the same patterns, so the version can be known before the finder is iterated.
+        foreach (array_keys($record['files']) as $pattern) {
+            $this->files[$pattern] = $this->walk($pattern);
+        }
+
+        $this->save();
     }
 
     /**
@@ -214,10 +270,12 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     /**
      * Times have a resolution of one second at best, so a file added right after the walk may not move them.
+     *
+     * @param array<string, int|false> $times
      */
-    private function canTrustTimes(): bool
+    private function canTrust(array $times): bool
     {
-        foreach ($this->times as $time) {
+        foreach ($times as $time) {
             if ($time !== false && $time >= $this->walkedAt - self::TIME_MARGIN) {
                 return false;
             }
@@ -281,11 +339,19 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     private function foundFile(string $path): string
     {
-        if (str_ends_with(strtolower($path), '.php') && ! is_readable($path)) {
-            $this->foundUnreadableFile = true;
-        }
+        $this->checkReadable($path);
 
         return PathNormalizer::resolvePath($path);
+    }
+
+    private function checkReadable(string $file): void
+    {
+        if (! str_ends_with(strtolower($file), '.php') || is_readable($file)) {
+            return;
+        }
+
+        $this->foundUnreadableFile = true;
+        $this->version = null;
     }
 
     private function recordRealPath(string $path): void
@@ -295,6 +361,6 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     private function recordTime(string $path): void
     {
-        $this->times[$path] = $this->modificationTimes->of($path);
+        $this->directoryTimes[$path] = $this->modificationTimes->of($path);
     }
 }
