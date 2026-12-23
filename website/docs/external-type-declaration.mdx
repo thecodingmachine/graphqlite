@@ -39,7 +39,7 @@ The `ProductType` class must be in the *types* namespace. You configured this na
 The `ProductType` class is actually a **service**. You can therefore inject dependencies in it.
 
 <div class="alert alert--warning"><strong>Heads up!</strong> The <code>ProductType</code> class must exist in the container of your application and the container identifier MUST be the fully qualified class name.<br/><br/>
-If you are using the Symfony bundle (or a framework with autowiring like Laravel), this
+If your framework's container supports autowiring, this
 is usually not an issue as the container will automatically create the controller entry if you do not explicitly
 declare it.</div>
 

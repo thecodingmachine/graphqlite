@@ -14,7 +14,6 @@ Attributes are listed in alphabetical order.
 [Validates a user input](validation.mdx).
 
 The `#[Assertion]` attribute  is available in the *thecodingmachine/graphqlite-symfony-validator-bridge* third party package.
-It is available out of the box if you use the Symfony bundle.
 
 **Applies on**: methods annotated with `#[Query]`, `#[Mutation]`, `#[Field]`, `#[Factory]` or `#[Decorator]` attribute.
 
@@ -333,22 +332,3 @@ Attribute      | Compulsory | Type | Definition
 ---------------|------------|------|--------
 *for*          | *yes*      | string | The name of the PHP parameter
 *inputType*    | *yes*      | string | The GraphQL input type to force for this input field
-
-## #[Validate]
-
-<div class="alert alert--info">This attribute is only available in the GraphQLite Laravel package</div>
-
-[Validates a user input in Laravel](laravel-package-advanced.mdx).
-
-**Applies on**: methods annotated with `#[Query]`, `#[Mutation]`, `#[Field]`, `#[Factory]` or `#[Decorator]` attribute.
-
-Attribute      | Compulsory | Type | Definition
----------------|------------|------|--------
-*for*          | *yes*      | string | The name of the PHP parameter
-*rule*         | *yes       | string | Laravel validation rules
-
-Sample:
-
-```php
-#[Validate(for: "$email", rule: "email|unique:users")]
-```

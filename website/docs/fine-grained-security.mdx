@@ -415,13 +415,7 @@ $context->isGranted('POST_SHOW', $context->argument('post'))
 ```
 
 If you are wondering how to configure these fine-grained permissions, this is not something that GraphQLite handles
-itself. Instead, this depends on the framework you are using.
-
-If you are using Symfony, you will [create a custom voter](https://symfony.com/doc/current/security/voters.html).
-
-If you are using Laravel, you will [create a Gate or a Policy](https://laravel.com/docs/6.x/authorization).
-
-If you are using another framework, you need to know that `isGranted()` simply forwards the call to
+itself. Instead, this depends on the framework you are using: `isGranted()` simply forwards the call to
 the `isAllowed` method of the configured `AuthorizationService`. See [Connecting GraphQLite to your framework's security module
 ](implementing-security.md) for more details
 

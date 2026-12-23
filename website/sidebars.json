@@ -5,7 +5,6 @@
     ],
     "Installation": [
       "getting-started",
-      "laravel-package",
       "universal-service-providers",
       "other-frameworks"
     ],

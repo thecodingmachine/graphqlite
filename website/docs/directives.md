@@ -161,8 +161,8 @@ final class Internal implements FieldDirective
 ```
 
 That's it. There is nothing to register: GraphQLite discovers directive classes in the namespaces you
-already pass to `SchemaFactory::addNamespace()` (or the equivalent setting of the Symfony bundle or
-Laravel package). Discovered directives are cached like the rest of the schema.
+already pass to `SchemaFactory::addNamespace()` (or the equivalent setting of your
+framework integration). Discovered directives are cached like the rest of the schema.
 
 The directive is now part of the schema:
 

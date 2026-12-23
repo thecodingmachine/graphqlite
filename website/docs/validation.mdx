@@ -9,22 +9,16 @@ GraphQLite does not handle user input validation by itself. It is out of its sco
 However, it can integrate with your favorite framework validation mechanism. The way you validate user input will
 therefore depend on the framework you are using.
 
-## Validating user input with Laravel
-
-If you are using Laravel, jump directly to the [GraphQLite Laravel package advanced documentation](laravel-package-advanced.mdx#support-for-laravel-validation-rules)
-to learn how to use the Laravel validation with GraphQLite.
-
 ## Validating user input with Symfony validator
 
 GraphQLite provides a bridge to use the [Symfony validator](https://symfony.com/doc/current/validation.html) directly in your application.
 
-- If you are using Symfony and the [Symfony GraphQLite bundle](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs), the bridge is available out of the box
-- If you are using another framework, the "Symfony validator" component can be used in standalone mode. If you want to
-  add it to your project, you can require the *thecodingmachine/graphqlite-symfony-validator-bridge* package:
+The "Symfony validator" component can be used in standalone mode, with any framework. To add the bridge to your project,
+require the *thecodingmachine/graphqlite-symfony-validator-bridge* package:
 
-  ```bash
-  $ composer require thecodingmachine/graphqlite-symfony-validator-bridge
-  ```
+```bash
+$ composer require thecodingmachine/graphqlite-symfony-validator-bridge
+```
 
 ### Using the Symfony validator bridge
 
