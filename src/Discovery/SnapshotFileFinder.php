@@ -7,7 +7,6 @@ namespace TheCodingMachine\GraphQLite\Discovery;
 use Composer\Autoload\ClassLoader;
 use DirectoryIterator;
 use Kcs\ClassFinder\FileFinder\FileFinderInterface;
-use Kcs\ClassFinder\PathNormalizer;
 use Psr\SimpleCache\CacheInterface;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use UnexpectedValueException;
@@ -24,7 +23,6 @@ use function is_link;
 use function is_readable;
 use function md5;
 use function realpath;
-use function rtrim;
 use function serialize;
 use function sort;
 use function str_contains;
@@ -312,7 +310,7 @@ final class SnapshotFileFinder implements FileFinderInterface
     /** @return list<string> */
     private function filesOf(string $pattern): array
     {
-        $root = PathNormalizer::resolvePath(dirname($pattern));
+        $root = dirname($pattern);
         $this->realPaths[$root] = realpath($root);
 
         return $this->filesIn($root);
@@ -331,7 +329,7 @@ final class SnapshotFileFinder implements FileFinderInterface
         $this->directories[$directory] = $names;
 
         foreach ($names === false ? [] : $names as $name) {
-            $path = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $name;
+            $path = $directory . DIRECTORY_SEPARATOR . $name;
 
             if (is_link($path)) {
                 $this->realPaths[$path] = realpath($path);
