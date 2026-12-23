@@ -5,8 +5,12 @@ namespace TheCodingMachine\GraphQLite\Tests\Discovery;
 use Kcs\ClassFinder\Finder\ComposerFinder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Psr16Cache;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
+use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\TestType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\AbstractFooType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\EnumType;
@@ -44,6 +48,36 @@ class KcsClassFinderTest extends TestCase
         $this->assertFoundClasses([
             FooExtendType::class,
         ], $finderWithPath);
+    }
+
+    public function testFilesVersionIsNullWithoutSnapshotFileFinder(): void
+    {
+        $finder = new KcsClassFinder(
+            (new ComposerFinder())->inNamespace('TheCodingMachine\GraphQLite\Tests\Fixtures\Types'),
+            'hash',
+        );
+        iterator_to_array($finder);
+
+        $this->assertNull($finder->filesVersion());
+    }
+
+    public function testYieldsSameClassesFromStoredFiles(): void
+    {
+        $cache = new Psr16Cache(new ArrayAdapter());
+        $newFinder = static function () use ($cache): KcsClassFinder {
+            $fileFinder = new SnapshotFileFinder($cache, 'hash', new ModificationTimes());
+
+            return new KcsClassFinder(
+                (new ComposerFinder())->withFileFinder($fileFinder)->inNamespace('TheCodingMachine\GraphQLite\Tests\Fixtures\Types'),
+                'hash',
+                $fileFinder,
+            );
+        };
+
+        $walked = array_keys(iterator_to_array($newFinder()));
+
+        $this->assertContains(FooType::class, $walked);
+        $this->assertSame($walked, array_keys(iterator_to_array($newFinder())));
     }
 
     private function assertFoundClasses(array $expectedClasses, ClassFinder $classFinder): void

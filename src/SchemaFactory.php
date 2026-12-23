@@ -27,6 +27,7 @@ use TheCodingMachine\GraphQLite\Discovery\Cache\HardClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\Cache\SnapshotClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
+use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Mappers\ClassFinderTypeMapper;
 use TheCodingMachine\GraphQLite\Mappers\CompositeTypeMapper;
@@ -447,7 +448,7 @@ class SchemaFactory
         $fieldAccessorPrefixes = $this->fieldAccessorPrefixes ?? new FieldAccessorPrefixes();
         $namingStrategy = $this->namingStrategy ?: new NamingStrategy($fieldAccessorPrefixes);
         $typeRegistry = new TypeRegistry();
-        $classFinder = $this->createClassFinder();
+        $classFinder = $this->createClassFinder($modificationTimes);
         $classFinderComputedCache = $this->devMode ?
             new SnapshotClassFinderComputedCache($this->cache, $modificationTimes) :
             new HardClassFinderComputedCache($this->cache);
@@ -642,7 +643,7 @@ class SchemaFactory
         );
     }
 
-    private function createClassFinder(): ClassFinder
+    private function createClassFinder(ModificationTimes $modificationTimes): ClassFinder
     {
         if ($this->finder instanceof ClassFinder) {
             return $this->finder;
@@ -657,20 +658,22 @@ class SchemaFactory
         }
 
         $finder = (clone ($this->finder ?? new ComposerFinder()));
+        $hash = md5(implode(',', $this->namespaces));
+        $snapshotFileFinder = null;
 
         // Because this finder may be iterated more than once, we need to make
         // sure that the filesystem is only hit once in the lifetime of the application,
         // as that may be expensive for larger projects or non-native filesystems.
+        // In dev mode the list is also kept between requests, for as long as no directory has changed.
         if ($finder instanceof ComposerFinder) {
-            $finder = $finder->withFileFinder(new CachedFileFinder(new DefaultFileFinder(), new ArrayAdapter()));
+            $snapshotFileFinder = $this->devMode ? new SnapshotFileFinder($this->cache, $hash, $modificationTimes) : null;
+            $finder = $finder->withFileFinder($snapshotFileFinder ?? new CachedFileFinder(new DefaultFileFinder(), new ArrayAdapter()));
         }
 
         foreach ($this->namespaces as $namespace) {
             $finder = $finder->inNamespace($namespace);
         }
 
-        $hash = md5(implode(',', $this->namespaces));
-
-        return new KcsClassFinder($finder, $hash);
+        return new KcsClassFinder($finder, $hash, $snapshotFileFinder);
     }
 }
