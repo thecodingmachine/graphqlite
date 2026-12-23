@@ -28,5 +28,17 @@
                 <file name="src/AggregateQueryProvider.php"/>
             </errorLevel>
         </NoValue>
+        <!-- Applications extend it to filter the root fields. Elsewhere the issue stays a note, as for the next one. -->
+        <ClassMustBeFinal errorLevel="info">
+            <errorLevel type="suppress">
+                <file name="src/AggregateQueryProvider.php"/>
+            </errorLevel>
+        </ClassMustBeFinal>
+        <!-- It inherits private properties of webonyx's ObjectType, which webonyx sets on first use. -->
+        <PropertyNotSetInConstructor errorLevel="info">
+            <errorLevel type="suppress">
+                <file name="src/Types/RootObjectType.php"/>
+            </errorLevel>
+        </PropertyNotSetInConstructor>
     </issueHandlers>
 </psalm>

@@ -446,8 +446,8 @@ guards. The available variables and functions map one to one onto the rule conte
 
 Two things to know about expressions specifically:
 
-* They are parsed when the schema is built, so a malformed expression is a startup error naming the
-  field rather than a surprise on the first request that touches it.
+* They are parsed when the field is built, so a malformed expression is an error naming the field. Call
+  `$schema->assertValid()` in your tests to find it before a request that uses the field does.
 * They must evaluate to a `bool`, exactly like rules. Write `user !== null`, not `user` — an
   authorization decision should not ride on PHP's truthiness table.
 

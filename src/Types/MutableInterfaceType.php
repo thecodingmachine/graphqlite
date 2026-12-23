@@ -17,7 +17,7 @@ class MutableInterfaceType extends InterfaceType implements MutableInterface
 
     /**
      * @param InterfaceConfig $config
-     * @param class-string<object>|null $className
+     * @param class-string|null $className
      */
     public function __construct(array $config, string|null $className = null)
     {

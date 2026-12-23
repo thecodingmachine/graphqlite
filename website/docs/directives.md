@@ -120,7 +120,7 @@ properties being set. The fields of a OneOf input must be nullable, and their de
 dropped from the schema (the spec does not allow them).
 
 `#[OneOf]` is only valid on `#[Input]` classes. Putting it on a `#[Type]` throws an
-`InvalidDirectiveException` when the schema is built.
+`InvalidDirectiveException` when the type is built (see [Checking the whole schema](internals.md#checking-the-whole-schema)).
 
 ### Other specification directives
 

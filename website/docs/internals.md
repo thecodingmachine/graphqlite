@@ -137,3 +137,33 @@ You can register your own parameter middlewares using the `SchemaFactory::addPar
 <div class="alert alert--info">
   Use a parameter middleware if you want to inject an argument in a method and if this argument is not a GraphQL input type or if you want to alter the way input types are imported (for instance if you want to add a validation step)
 </div>
+
+## Root fields
+
+Queries, mutations and subscriptions come from classes implementing the [`QueryProviderInterface`](https://github.com/thecodingmachine/graphqlite/blob/master/src/QueryProviderInterface.php),
+which return complete lists of fields.
+
+A provider that can build one field without the others also implements the [`LazyQueryProviderInterface`](https://github.com/thecodingmachine/graphqlite/blob/master/src/LazyQueryProviderInterface.php).
+The provider that scans your namespaces for controllers does: it caches which controller declares each field, so a request
+only fetches the controllers, and only maps the types, of the fields it uses. The interface is unstable (see
+[Semantic versioning](semver.md)).
+
+When two providers have a field of the same name, the last one wins. Lazy providers are therefore asked from the last one,
+and as soon as one does not find the field, the complete list is built. A lazy provider added after your controllers makes
+each request that uses a field of a controller build the complete list.
+
+### Checking the whole schema
+
+Since a request only builds what it uses, some errors do not show up on every request:
+
+- An error in one controller or type, such as a return type that cannot be mapped, a misplaced directive or a description
+  declared twice, shows up when the field or the type is used.
+- Two classes producing the same GraphQL type name are not reported by requests that only use other types, and usually
+  not by those that use one of the two.
+
+Introspection of all the types reports both. So does `$schema->assertValid()`: call it in your tests or in your deployment
+to check the whole schema.
+
+A request naming a type that does not exist, in a variable, a fragment or `__type(name:)`, builds the whole schema before it
+is answered, because a union or a generated interface has no name to look up until something that uses it is built. It is
+therefore slow on a large schema, and fails on an error such as the two above.

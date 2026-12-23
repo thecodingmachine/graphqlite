@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite;
 
 use GraphQL\Type\Definition\Directive;
-use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
 use GraphQL\Type\SchemaConfig;
 use TheCodingMachine\GraphQLite\Mappers\RecursiveTypeMapperInterface;
 use TheCodingMachine\GraphQLite\Mappers\Root\RootTypeMapperInterface;
+use TheCodingMachine\GraphQLite\Mappers\TypeNotFoundException;
+use TheCodingMachine\GraphQLite\Types\RootObjectType;
 use TheCodingMachine\GraphQLite\Types\TypeResolver;
 
 /**
@@ -36,7 +37,9 @@ class Schema extends \GraphQL\Type\Schema
             $config = SchemaConfig::create();
         }
 
-        $query = new ObjectType([
+        $lazyQueryProvider = $queryProvider instanceof LazyQueryProviderInterface ? $queryProvider : null;
+
+        $query = new RootObjectType([
             'name' => 'Query',
             'fields' => static function () use ($queryProvider) {
                 $queries = $queryProvider->getQueries();
@@ -54,9 +57,9 @@ class Schema extends \GraphQL\Type\Schema
 
                 return $queries;
             },
-        ]);
+        ], static fn (string $name) => $lazyQueryProvider?->findQuery($name));
 
-        $mutation = new ObjectType([
+        $mutation = new RootObjectType([
             'name' => 'Mutation',
             'fields' => static function () use ($queryProvider) {
                 $mutations = $queryProvider->getMutations();
@@ -74,9 +77,9 @@ class Schema extends \GraphQL\Type\Schema
 
                 return $mutations;
             },
-        ]);
+        ], static fn (string $name) => $lazyQueryProvider?->findMutation($name));
 
-        $subscription = new ObjectType([
+        $subscription = new RootObjectType([
             'name' => 'Subscription',
             'fields' => static function () use ($queryProvider) {
                 $subscriptions = $queryProvider->getSubscriptions();
@@ -94,7 +97,7 @@ class Schema extends \GraphQL\Type\Schema
 
                 return $subscriptions;
             },
-        ]);
+        ], static fn (string $name) => $lazyQueryProvider?->findSubscription($name));
 
         $config->setQuery($query);
         $config->setMutation($mutation);
@@ -104,7 +107,14 @@ class Schema extends \GraphQL\Type\Schema
             return $recursiveTypeMapper->getOutputTypes();
         });
 
-        $config->setTypeLoader(static function (string $name) use ($query, $mutation, $subscription, $rootTypeMapper) {
+        // Without a list, webonyx builds every type above to look for replacements of the built-in scalars, the first time
+        // one is used. The type mappers never return a scalar there, so there is nothing to find.
+        if ($config->getScalarOverrides() === null) {
+            $config->setScalarOverrides([]);
+        }
+
+        $isEverythingBuilt = false;
+        $config->setTypeLoader(static function (string $name) use ($query, $mutation, $subscription, $recursiveTypeMapper, $rootTypeMapper, &$isEverythingBuilt) {
             // We need to find a type FROM a GraphQL type name
             if ($name === 'Query') {
                 return $query;
@@ -116,6 +126,21 @@ class Schema extends \GraphQL\Type\Schema
             if ($name === 'Subscription') {
                 return $subscription;
             }
+
+            try {
+                return $rootTypeMapper->mapNameToType($name);
+            } catch (TypeNotFoundException $exception) {
+                if ($isEverythingBuilt) {
+                    throw $exception;
+                }
+            }
+
+            // Unions and generated interfaces and objects have no name to look up until something that uses them is built.
+            $isEverythingBuilt = true;
+            foreach ([$query, $mutation, $subscription] as $rootType) {
+                $rootType->getFields();
+            }
+            $recursiveTypeMapper->getOutputTypes();
 
             return $rootTypeMapper->mapNameToType($name);
         });

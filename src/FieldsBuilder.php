@@ -150,6 +150,62 @@ class FieldsBuilder
     }
 
     /**
+     * Builds one query, mutation or subscription, or returns null if a field middleware hides it or a subclass may do so
+     *
+     * @internal
+     *
+     * @param class-string<AbstractGraphQLElement> $operation
+     * @param string $name A name returned by {@see getOperationNames()}, which a field middleware may still change.
+     *
+     * @throws ReflectionException
+     * @throws CannotMapTypeExceptionInterface
+     * @throws InvalidArgumentException
+     *
+     * @phpstan-ignore-next-line - simple-cache < 2.0 issue
+     */
+    public function getOperation(object $controller, string $operation, string $name): FieldDefinition|null
+    {
+        // A subclass may add or remove fields in getQueries() and its siblings.
+        if (static::class !== self::class) {
+            return null;
+        }
+
+        return $this->getFieldsByAnnotations($controller, $operation, false, declaredName: $name)[$name] ?? null;
+    }
+
+    /**
+     * The names a controller declares its queries, mutations or subscriptions under, read without building them
+     *
+     * @internal
+     *
+     * @param ReflectionClass<object> $refClass
+     * @param class-string<AbstractGraphQLElement> $operation
+     *
+     * @return list<string> A name declared twice is listed twice.
+     */
+    public function getOperationNames(ReflectionClass $refClass, string $operation): array
+    {
+        $names = [];
+
+        foreach ($refClass->getMethods(ReflectionMethod::IS_PUBLIC) as $refMethod) {
+            foreach ($this->annotationReader->getMethodAnnotations($refMethod, $operation) as $annotation) {
+                $names[] = $this->getDeclaredName($annotation, $refMethod);
+            }
+        }
+
+        return $names;
+    }
+
+    private function getDeclaredName(AbstractGraphQLElement $annotation, ReflectionMethod $refMethod): string
+    {
+        $name = $annotation->getName();
+
+        return $name === null || $name === ''
+            ? $this->namingStrategy->getFieldNameFromMethodName($refMethod->getName())
+            : $name;
+    }
+
+    /**
      * @return array<string, FieldDefinition> QueryField indexed by name.
      *
      * @throws ReflectionException
@@ -337,10 +393,11 @@ class FieldsBuilder
     }
 
     /**
-     * @param object|class-string<object> $controller The controller instance, or the name of the source class name
+     * @param object|class-string $controller The controller instance, or the name of the source class name
      * @param class-string<AbstractGraphQLElement> $annotationName
      * @param bool $injectSource Whether to inject the source object or not as the first argument. True for @Field (unless @Type has no class attribute), false for @Query, @Mutation, and @Subscription.
      * @param string|null $typeName Type name for which fields should be extracted for.
+     * @param string|null $declaredName Builds only the methods that declare a field under this name.
      *
      * @return array<string, FieldDefinition>
      *
@@ -350,7 +407,7 @@ class FieldsBuilder
      *
      * @phpstan-ignore-next-line - simple-cache < 2.0 issue
      */
-    private function getFieldsByAnnotations($controller, string $annotationName, bool $injectSource, string|null $typeName = null): array
+    private function getFieldsByAnnotations(object|string $controller, string $annotationName, bool $injectSource, string|null $typeName = null, string|null $declaredName = null): array
     {
         $refClass = new ReflectionClass($controller);
         /** @var array<string, FieldDefinition> $queryList */
@@ -387,6 +444,7 @@ class FieldsBuilder
                     $annotationName,
                     $injectSource,
                     $typeName,
+                    $declaredName,
                 );
             } else {
                 $fields = $this->getFieldsByPropertyAnnotations(
@@ -440,6 +498,7 @@ class FieldsBuilder
         string $annotationName,
         bool $injectSource,
         string|null $typeName = null,
+        string|null $declaredName = null,
     ): array
     {
         $fields = [];
@@ -455,9 +514,12 @@ class FieldsBuilder
                 }
             }
 
-            $docBlockObj = $this->docBlockFactory->create($refMethod);
+            $name = $this->getDeclaredName($queryAnnotation, $refMethod);
+            if ($declaredName !== null && $declaredName !== $name) {
+                continue;
+            }
 
-            $name = $queryAnnotation->getName() ?: $this->namingStrategy->getFieldNameFromMethodName($methodName);
+            $docBlockObj = $this->docBlockFactory->create($refMethod);
 
             $description = $this->descriptionResolver->resolve(
                 $queryAnnotation->getDescription(),

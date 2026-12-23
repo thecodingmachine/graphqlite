@@ -30,6 +30,7 @@ use function array_reverse;
 use function assert;
 use function class_implements;
 use function get_parent_class;
+use function in_array;
 
 /**
  * This class wraps a TypeMapperInterface into a RecursiveTypeMapperInterface.
@@ -149,6 +150,22 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     }
 
     /**
+     * Returns the class that maps to this very type, or null if the type is only reachable by its name.
+     *
+     * @return class-string|null
+     */
+    private function findClassWithDefaultType(MutableObjectType|MutableInterfaceType $type): string|null
+    {
+        $className = $type->getMappedClassName();
+        // Not canMapClassToType(), which also accepts a class that only maps to an input type.
+        if ($className === null || ! in_array($className, $this->typeMapper->getSupportedClasses(), true)) {
+            return null;
+        }
+
+        return $this->typeMapper->mapClassToType($className, null) === $type ? $className : null;
+    }
+
+    /**
      * Build a map mapping GraphQL interface names to the PHP class name of the object creating this interface.
      *
      * @return array<string, class-string<object>>
@@ -196,7 +213,14 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     {
         $typeName = $this->namingStrategy->getConcreteNameFromInterfaceName($type->name);
         if ($this->typeRegistry->hasType($typeName)) {
-            return $this->typeRegistry->getMutableObjectType($typeName);
+            $registeredType = $this->typeRegistry->getMutableObjectType($typeName);
+            // The type of a class implementing the interface would otherwise read its own fields from itself, endlessly.
+            $className = $this->findClassWithDefaultType($registeredType);
+            if ($className !== null) {
+                throw DuplicateMappingException::createForTypeName($typeName, $type->getMappedClassName() ?? $type->name, $className);
+            }
+
+            return $registeredType;
         }
         $type = new ObjectFromInterfaceType($typeName, $type);
         $type->freeze();
@@ -511,7 +535,10 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
             $this->typeRegistry->registerType($type);
 
             if ($type instanceof MutableObjectType || $type instanceof MutableInterfaceType) {
-                if ($this->typeMapper->canExtendTypeForName($typeName, $type)) {
+                $className = $this->findClassWithDefaultType($type);
+                if ($className !== null) {
+                    $this->extendType($className, $type);
+                } elseif ($this->typeMapper->canExtendTypeForName($typeName, $type)) {
                     $this->typeMapper->extendTypeForName($typeName, $type);
                 }
                 $type->freeze();
