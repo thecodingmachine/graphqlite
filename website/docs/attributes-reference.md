@@ -144,7 +144,8 @@ description                   | *no*       | string        | Field description d
 
 <div class="alert alert--warning">This attribute only works when a Schema is used to handle exactly one use request.
 If you serve your GraphQL API from long-running standalone servers (like Laravel Octane, Swoole, RoadRunner etc) and
-share the same Schema instance between multiple requests, please avoid using #[HideIfUnauthorized].</div>
+share the same Schema instance between multiple requests, please avoid using #[HideIfUnauthorized]: a query, mutation or
+subscription is hidden or shown for all of them, depending on the user of the request that built it.</div>
 
 The `#[HideIfUnauthorized]` attribute is used to completely hide the query/mutation/subscription/field if the user is not authorized
 to access it (according to the `#[Logged]` and `#[Right]` attributes).

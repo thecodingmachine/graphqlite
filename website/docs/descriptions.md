@@ -181,6 +181,7 @@ given type is declared in exactly one place. Valid configurations:
   docblock descriptions are enabled, otherwise it is empty.
 
 If a `description` is declared on both the `#[Type]` and any `#[ExtendType]`, or on more than one
-`#[ExtendType]` targeting the same class, schema construction fails fast with a
-`TheCodingMachine\GraphQLite\Annotations\Exceptions\DuplicateDescriptionOnTypeException`. The
-exception message names every offending source so the conflict can be resolved without guesswork.
+`#[ExtendType]` targeting the same class, building the type fails with a
+`TheCodingMachine\GraphQLite\Annotations\Exceptions\DuplicateDescriptionOnTypeException` (see
+[Checking the whole schema](internals.md#checking-the-whole-schema)). The exception message names
+every offending source so the conflict can be resolved without guesswork.

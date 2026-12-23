@@ -68,8 +68,20 @@ editing the description: items are listed after the description as a Markdown li
 [Metadata items](descriptions.md#metadata-items)).
 
 If you want the field to purely disappear, your middleware can return `null`, although this should be used with caution:
-field middlewares only get called once per Schema instance. If you use a long-running server (like Laravel Octane, Swoole, RoadRunner etc)
-and share the same Schema instance across requests, you will not be able to hide fields based on request data.
+a field that was built is kept for the lifetime of the Schema instance. If you use a long-running server (like Laravel Octane, Swoole, RoadRunner etc)
+and share the same Schema instance across requests, you will not be able to hide fields based on request data: once a request
+has built a query, mutation or subscription, every later request can use it. Call `$schema->getTypeMap()` when the worker
+starts to build all the fields before the first request.
+
+Middlewares run when a field is built. A query, mutation or subscription is built when a request uses it, so don't rely on
+your middleware having seen the other ones. They are all built, and may go through the middlewares a second time, when
+the complete list is needed: when introspection lists them, and when a request names a field or a type that GraphQLite does
+not find. A field is looked up under the name it was declared with, so that includes fields a middleware renamed with
+`withName()` or hid by returning `null`.
+
+Renaming a query, mutation or subscription to the name another one declares does not reliably replace that other one: a request
+using the name runs the field that declares it, without the guards of the renamed one (`#[Logged]`, `#[Right]`,
+`#[Security]`). To replace it, your middleware must also return `null` for the field that declares the name.
 
 ## Attributes parsing
 
