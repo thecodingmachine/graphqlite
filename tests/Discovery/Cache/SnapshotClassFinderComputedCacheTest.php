@@ -25,6 +25,8 @@ use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\VersionedClassFinder;
+use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
+use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\TestType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooExtendType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooType;
@@ -35,7 +37,9 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function clearstatcache;
+use function is_readable;
 use function iterator_to_array;
+use function Safe\chmod;
 use function Safe\file_get_contents;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
@@ -53,6 +57,10 @@ use function uniqid;
 #[CoversClass(SnapshotClassFinderComputedCache::class)]
 class SnapshotClassFinderComputedCacheTest extends TestCase
 {
+    use ForgetsRegisteredLoaders;
+
+    use ForgetsRegisteredLoaders;
+
     /** The files offered by the finder, and whether each declares a class */
     private const FILES = ['Base' => true, 'NoClass' => false, 'Child' => true, 'Other' => true];
 
@@ -442,6 +450,40 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
         $this->assertEqualsCanonicalizing(['Base', 'Child', 'Other'], $this->build($this->directoryFinder($this->cache), ['another']));
     }
 
+    public function testUnreadableFileIsSkippedWithoutIterating(): void
+    {
+        $this->makeUnreadable('Other');
+        $this->moveTimesBack();
+        $keys = ['one', 'two'];
+        $this->assertEqualsCanonicalizing(['Base', 'Child'], $this->build($this->directoryFinder($this->cache), $keys));
+        $this->assertCount(2, $this->iterations);
+
+        $this->assertEqualsCanonicalizing(['Base', 'Child'], $this->build($this->directoryFinder($this->cache), $keys));
+        $this->assertCount(2, $this->iterations);
+
+        chmod($this->path('Other'), 0644);
+        $this->assertEqualsCanonicalizing(['Base', 'Child', 'Other'], $this->build($this->directoryFinder($this->cache), $keys));
+        $this->assertSame(['Other', 'Other'], $this->mapped);
+    }
+
+    public function testListedFileThatBecomesUnreadableSettles(): void
+    {
+        $this->moveTimesBack();
+        $keys = ['one', 'two'];
+        $this->build($this->directoryFinder($this->cache), $keys);
+        $this->makeUnreadable('Other');
+        $this->touch($this->path('Child'));
+
+        // The edit has the finder iterated, which tells that the list is wrong. The next build makes a new one.
+        $this->build($this->directoryFinder($this->cache), $keys);
+        $this->assertEqualsCanonicalizing(['Base', 'Child'], $this->build($this->directoryFinder($this->cache), $keys));
+        $iterations = $this->iterations->count();
+
+        $this->assertEqualsCanonicalizing(['Base', 'Child'], $this->build($this->directoryFinder($this->cache), $keys));
+        $this->assertSame([], $this->mapped);
+        $this->assertCount($iterations, $this->iterations);
+    }
+
     /** Each write to the cache moves the time of a scanned directory, and the first ones add files to it. */
     public function testCacheInsideTheScannedDirectorySettles(): void
     {
@@ -677,6 +719,16 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
     {
         file_put_contents($this->path($name), '<?php namespace ' . $this->namespace . '; ' . $code);
         require_once $this->path($name);
+    }
+
+    private function makeUnreadable(string $name): void
+    {
+        chmod($this->path($name), 0);
+        clearstatcache();
+
+        if (is_readable($this->path($name))) {
+            $this->markTestSkipped('This user can read any file.');
+        }
     }
 
     private function touch(string $fileName): void

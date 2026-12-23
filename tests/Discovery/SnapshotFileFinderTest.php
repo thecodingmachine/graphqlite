@@ -19,10 +19,12 @@ use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
+use TheCodingMachine\GraphQLite\Discovery\SnapshotFileInfo;
 
 use function array_diff;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function clearstatcache;
 use function escapeshellarg;
 use function exec;
@@ -47,9 +49,14 @@ use function time;
 use function uniqid;
 
 #[CoversClass(SnapshotFileFinder::class)]
+#[CoversClass(SnapshotFileInfo::class)]
 #[CoversClass(KcsClassFinder::class)]
 class SnapshotFileFinderTest extends TestCase
 {
+    use ForgetsRegisteredLoaders;
+
+    use ForgetsRegisteredLoaders;
+
     private string $directory;
     private ClassLoader $loader;
     private Psr16Cache $cache;
@@ -275,6 +282,8 @@ class SnapshotFileFinderTest extends TestCase
 
     /** The searched directory, or one inside it, is reached through a link that is pointed at another directory. */
     #[TestWith(['/src/Types/Release'])]
+    #[TestWith(['/src/Release'])]
+    #[TestWith(['/src/Release'])]
     #[TestWith(['/src'])]
     public function testLinkLedToAnotherDirectoryWithTheSameTimes(string $link): void
     {
@@ -318,25 +327,107 @@ class SnapshotFileFinderTest extends TestCase
     public function testUnreadableFileBecomesReadable(): void
     {
         $file = $this->directory . '/src/Types/A.php';
-        chmod($file, 0);
-        clearstatcache();
-
-        if (is_readable($file)) {
-            self::markTestSkipped('This user can read any file.');
-        }
-
-        [$version, $files] = $this->request();
-
-        self::assertNull($version);
-        self::assertNotContains('/src/Types/A.php', $files);
-        self::assertNull($this->finder()->filesVersion());
-
-        chmod($file, 0644);
+        $this->makeUnreadable($file);
 
         [$version, $files] = $this->request();
 
         self::assertNotNull($version);
-        self::assertContains('/src/Types/A.php', $files);
+        self::assertNotContains('/src/Types/A.php', $files);
+
+        // The list is stored all the same, so only another walk could find this file.
+        $time = filemtime($this->directory . '/src/Types');
+        file_put_contents($this->directory . '/src/Types/C.php', '<?php');
+        touch($this->directory . '/src/Types', $time);
+
+        self::assertSame($version, $this->finder()->filesVersion());
+        self::assertSame([$version, $files], $this->request());
+
+        unlink($this->directory . '/src/Types/C.php');
+        touch($this->directory . '/src/Types', $time);
+
+        $this->assertChange(static fn () => chmod($file, 0644), added: ['/src/Types/A.php']);
+    }
+
+    public function testUnreadableFileAdded(): void
+    {
+        [$version, $files] = $this->request();
+
+        file_put_contents($this->directory . '/src/Types/C.php', '<?php');
+        $this->makeUnreadable($this->directory . '/src/Types/C.php');
+        $this->letTimePass();
+
+        // Known to be unreadable before the finder is iterated, so its version stays the same once it has been.
+        $finder = $this->finder();
+        $versionWithFile = $finder->filesVersion();
+
+        self::assertNotNull($versionWithFile);
+        self::assertNotSame($version, $versionWithFile);
+        self::assertSame($files, $this->files($finder));
+        self::assertSame($versionWithFile, $finder->filesVersion());
+
+        chmod($this->directory . '/src/Types/C.php', 0644);
+
+        self::assertNotContains($this->finder()->filesVersion(), [null, $version, $versionWithFile]);
+        self::assertSame([...$files, '/src/Types/C.php'], $this->request()[1]);
+    }
+
+    /** Making a file unreadable moves no time, so it takes an iteration to notice. */
+    public function testListedFileBecomesUnreadable(): void
+    {
+        [$version, $files] = $this->request();
+        $this->makeUnreadable($this->directory . '/src/Types/A.php');
+
+        self::assertSame($version, $this->finder()->filesVersion());
+
+        $withoutFile = array_values(array_diff($files, ['/src/Types/A.php']));
+
+        self::assertSame([null, $withoutFile], $this->request());
+
+        // From here on the list is known to have an unreadable file.
+        $settled = $this->request();
+
+        self::assertNotContains($settled[0], [null, $version]);
+        self::assertSame($withoutFile, $settled[1]);
+        self::assertSame($settled[0], $this->finder()->filesVersion());
+        self::assertSame($settled, $this->request());
+
+        chmod($this->directory . '/src/Types/A.php', 0644);
+
+        self::assertSame([$version, $files], $this->request());
+    }
+
+    public function testUnreadableFileBecomesReadableWhileIterating(): void
+    {
+        $file = $this->directory . '/src/Types/A.php';
+        $this->makeUnreadable($file);
+        $this->request();
+        $finder = $this->finder();
+
+        self::assertNotNull($finder->filesVersion());
+
+        chmod($file, 0644);
+
+        self::assertContains('/src/Types/A.php', $this->files($finder));
+        self::assertNull($finder->filesVersion());
+    }
+
+    /** The class finder already asks whether it can read each file, every time it is iterated. */
+    public function testLooksAtAFileOnlyWhenAsked(): void
+    {
+        $this->request();
+        $finder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes(), $this->loader);
+        $version = $finder->version();
+
+        self::assertNotNull($version);
+
+        unlink($this->directory . '/src/Types/A.php');
+        $files = iterator_to_array($finder->search($this->directory . '/src/*'));
+
+        self::assertSame($version, $finder->version());
+        self::assertTrue($files[$this->directory . '/src/Types/B.php']->isReadable());
+        self::assertSame($version, $finder->version());
+        self::assertFalse($files[$this->directory . '/src/Types/A.php']->isReadable());
+        self::assertNull($finder->version());
     }
 
     public function testUnreadableFileThatIsNotPhp(): void
@@ -561,6 +652,16 @@ class SnapshotFileFinderTest extends TestCase
         sort($files);
 
         return $files;
+    }
+
+    private function makeUnreadable(string $file): void
+    {
+        chmod($file, 0);
+        clearstatcache();
+
+        if (is_readable($file)) {
+            self::markTestSkipped('This user can read any file.');
+        }
     }
 
     private function execute(string ...$command): void

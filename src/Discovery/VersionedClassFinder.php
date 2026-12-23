@@ -14,10 +14,10 @@ interface VersionedClassFinder extends ClassFinder
     /**
      * Changes whenever a file may have been added to or removed from what the finder offers; null when it cannot tell.
      *
-     * A file that is edited, or replaced by one of the same name, doesn't have to change it.
+     * A file that is edited, replaced by one of the same name, or made unreadable doesn't have to change it.
      *
      * It may only be known once the finder has been iterated to the end, so ask again after a null. It turns null when
-     * a file of the list is found missing while iterating.
+     * a file of the list is found missing or unreadable while iterating.
      * Path filter does not affect the version.
      */
     public function filesVersion(): string|null;

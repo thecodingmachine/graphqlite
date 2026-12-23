@@ -36,7 +36,8 @@ use function time;
 
 /**
  * Finds the same files as {@see \Kcs\ClassFinder\FileFinder\DefaultFileFinder}, and only walks the directories again
- * when the modification time of one of them has moved, or a link leads somewhere else.
+ * when the modification time of one of them has moved, a link leads somewhere else, or a file that couldn't be read
+ * now can.
  *
  * Make a new one for each schema build: the list is checked once, then stays the same for the life of the instance.
  *
@@ -80,8 +81,11 @@ final class SnapshotFileFinder implements FileFinderInterface
     /** Taken before the first directory is read */
     private int $walkedAt = 0;
 
-    /** The class finder skips a file it can't read, and making it readable moves no time. */
-    private bool $foundUnreadableFile = false;
+    /** @var array<string, true> PHP files the class finder skips, by path. Making one readable moves no time. */
+    private array $unreadableFiles = [];
+
+    /** Whether a file turned out to have gone, or to have become readable or unreadable, since the list was made */
+    private bool $isOutdated = false;
 
     /** @param ClassLoader $loader The one the class finder searches, which Composer doesn't list without a vendor directory */
     public function __construct(
@@ -103,11 +107,10 @@ final class SnapshotFileFinder implements FileFinderInterface
             $this->files[$pattern] = $this->walk($pattern);
         }
 
-        foreach ($this->files[$pattern] as $file) {
-            // It may have gone since the walk, and be back by the next request with the list still the same.
-            $this->checkReadable($file);
+        $onReadabilityChecked = $this->compareReadability(...);
 
-            yield $file => new SplFileInfo($file);
+        foreach ($this->files[$pattern] as $file) {
+            yield $file => new SnapshotFileInfo($file, $onReadabilityChecked);
         }
     }
 
@@ -115,7 +118,11 @@ final class SnapshotFileFinder implements FileFinderInterface
      * Identifies the files, however recent they are and whatever the times of their directories.
      *
      * Returns null until every pattern has been searched, unless a stored list tells which ones there are. Also null
-     * when a file can't be read, or when an autoload map could still change without being noticed.
+     * when a file turns out to have gone or become unreadable since the list was made, or when an autoload map could
+     * still change without being noticed.
+     *
+     * A listed file that becomes unreadable moves no time. It is still offered until the finder has been iterated
+     * again, and loading its class fails.
      */
     public function version(): string|null
     {
@@ -132,7 +139,7 @@ final class SnapshotFileFinder implements FileFinderInterface
     {
         $this->load();
 
-        if ($this->version !== null || $this->foundUnreadableFile || ! $this->canTrust($this->mapTimes)) {
+        if ($this->version !== null || $this->isOutdated || ! $this->canTrust($this->mapTimes)) {
             return;
         }
 
@@ -149,6 +156,7 @@ final class SnapshotFileFinder implements FileFinderInterface
             'directoryTimes' => $this->directoryTimes,
             'realPaths' => $this->realPaths,
             'files' => $this->files,
+            'unreadableFiles' => $this->unreadableFiles,
         ]);
     }
 
@@ -168,7 +176,10 @@ final class SnapshotFileFinder implements FileFinderInterface
             sort($files);
         }
 
-        return md5(serialize([$this->loaders, $this->mapTimes, $realPaths, $filesPerPattern]));
+        $unreadableFiles = $this->unreadableFiles;
+        ksort($unreadableFiles);
+
+        return md5(serialize([$this->loaders, $this->mapTimes, $realPaths, $filesPerPattern, $unreadableFiles]));
     }
 
     private function load(): void
@@ -185,17 +196,21 @@ final class SnapshotFileFinder implements FileFinderInterface
         // serves many requests.
         clearstatcache(true);
 
-        /** @var array{version: string, loaders: string, mapTimes: array<string, int|false>, directoryTimes: array<string, int|false>, realPaths: array<string, string|false>, files: array<string, list<string>>}|null $record */
+        /** @var array{version: string, loaders: string, mapTimes: array<string, int|false>, directoryTimes: array<string, int|false>, realPaths: array<string, string|false>, files: array<string, list<string>>, unreadableFiles: array<string, true>}|null $record */
         $record = $this->cache->get($this->cacheKey);
 
         $isOfSameLoaders = $record !== null && $record['loaders'] === $this->loaders;
 
-        if ($isOfSameLoaders && ! $this->moved($record['mapTimes'] + $record['directoryTimes'], $record['realPaths'])) {
+        if (
+            $isOfSameLoaders
+            && ! $this->moved($record['mapTimes'] + $record['directoryTimes'], $record['realPaths'], $record['unreadableFiles'])
+        ) {
             $this->version = $record['version'];
             $this->mapTimes = $record['mapTimes'];
             $this->directoryTimes = $record['directoryTimes'];
             $this->realPaths = $record['realPaths'];
             $this->files = $record['files'];
+            $this->unreadableFiles = $record['unreadableFiles'];
 
             return;
         }
@@ -249,9 +264,16 @@ final class SnapshotFileFinder implements FileFinderInterface
     /**
      * @param array<string, int|false> $times
      * @param array<string, string|false> $realPaths
+     * @param array<string, true> $unreadableFiles
      */
-    private function moved(array $times, array $realPaths): bool
+    private function moved(array $times, array $realPaths, array $unreadableFiles): bool
     {
+        foreach (array_keys($unreadableFiles) as $file) {
+            if (is_readable($file)) {
+                return true;
+            }
+        }
+
         // A link can be pointed at another directory with the same time, and its target can go and come back.
         foreach ($realPaths as $path => $realPath) {
             if ($realPath !== realpath($path)) {
@@ -339,19 +361,26 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     private function foundFile(string $path): string
     {
-        $this->checkReadable($path);
+        $file = PathNormalizer::resolvePath($path);
 
-        return PathNormalizer::resolvePath($path);
+        if (str_ends_with(strtolower($file), '.php') && ! is_readable($file)) {
+            $this->unreadableFiles[$file] = true;
+        }
+
+        return $file;
     }
 
-    private function checkReadable(string $file): void
+    private function compareReadability(string $file, bool $isReadable): void
     {
-        if (! str_ends_with(strtolower($file), '.php') || is_readable($file)) {
+        if ($this->isOutdated || $isReadable !== isset($this->unreadableFiles[$file])) {
             return;
         }
 
-        $this->foundUnreadableFile = true;
+        $this->isOutdated = true;
         $this->version = null;
+
+        // No time has to move for this, so the next build would go by the same list again.
+        $this->cache->delete($this->cacheKey);
     }
 
     private function recordRealPath(string $path): void
