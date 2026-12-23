@@ -109,22 +109,22 @@ $factory->devMode($isDevEnvironment);
 In prod mode, GraphQLite never checks whether your code has changed. Clear the cache each time you deploy.
 
 In dev mode, edited, added, renamed and deleted files, or a switch to another branch, are picked up on the next request,
-without clearing the cache. Each time a schema is created, GraphQLite checks the modification times of:
+without clearing the cache. Each time a schema is created, GraphQLite checks:
 
-- the files its cached entries come from, including those of parent classes, traits and interfaces
-- the directories it searches for classes
-- the autoload files Composer generates, so that it notices a `composer dump-autoload`
+- the modification times of the files its cached entries come from, including those of parent classes, traits and
+  interfaces
+- the modification times of the autoload files Composer generates, so that it notices a `composer dump-autoload`
+- the names of the files and directories in the directories it searches for classes
 
-It only scans the directories again when one of them, or one of the autoload files, has changed.
+On a slow shared filesystem, such as a directory mounted into a container, reading these names takes most of the time
+spent on the checks.
 
 This has a few limits:
 
-- Added and deleted files are noticed by the modification time of their directory. On a filesystem that does not update it,
-  a new file stays hidden until you clear the cache.
 - Modification times are compared to the second. If you save a file twice within one second, with a request in between, the
   second edit may go unnoticed until you save the file again.
-- When a directory changed less than about two seconds before a scan, the next request scans again, so that a file added in
-  the meantime is not missed. The first requests after you add or delete a file can therefore be slower.
+- Requests in the first two seconds or so after a `composer install` or `composer dump-autoload` are slower, as they go
+  through all of the files.
 - Changes are looked for once per schema. A process that serves many requests, such as a long-running worker, has to call
   `createSchema()` for each request in dev mode. PHP does not reload a class it has already loaded, so restart the process
   to see an edit to such a class.
