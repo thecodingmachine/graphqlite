@@ -123,6 +123,9 @@ This has a few limits:
 
 - Modification times are compared to the second. If you save a file twice within one second, with a request in between, the
   second edit may go unnoticed until you save the file again.
+- Replacing a directory with a link to another one goes unnoticed if both hold the same names and their files have the same
+  modification times, and so does replacing a file with a link to one of the same time. An edited file is picked up again,
+  and all of them are once a file is added or deleted.
 - Requests in the first two seconds or so after a `composer install` or `composer dump-autoload` are slower, as they go
   through all of the files.
 - Changes are looked for once per schema. A process that serves many requests, such as a long-running worker, has to call
@@ -130,6 +133,8 @@ This has a few limits:
   to see an edit to such a class.
 - Making a file unreadable does not change its modification time. GraphQLite keeps trying to load its class, which fails,
   until another file is edited, added or deleted.
+- Classes in a directory that PHP cannot read are left out of the schema without an error, until the directory can be read.
+  Prod mode fails instead.
 - A finder passed to `setFinder()` that is not a `ComposerFinder` goes through all of its files on every request, unless it
   implements `VersionedClassFinder`.
 
