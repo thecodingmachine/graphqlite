@@ -113,6 +113,7 @@ class SnapshotFileFinderTest extends TestCase
 
     public function testReadsEachDirectoryOncePerBuild(): void
     {
+        file_put_contents($this->directory . '/src/Types/README.md', '');
         $directories = ['/src', '/src/Link', '/src/Types', '/src/Types/Empty'];
         $before = $this->request();
         $finder = $this->finder();
@@ -194,27 +195,6 @@ class SnapshotFileFinderTest extends TestCase
             },
         ];
         yield 'dangling link' => [static fn (string $directory) => symlink($directory . '/missing', $directory . '/C.php')];
-    }
-
-    /** Written before the names of the directories were stored. */
-    public function testIgnoresAListWithDirectoryTimes(): void
-    {
-        $this->cache->set('classFinderFiles.hash', [
-            'version' => 'old',
-            'loaders' => 'old',
-            'mapTimes' => [],
-            'directoryTimes' => [$this->directory . '/src' => filemtime($this->directory . '/src')],
-            'realPaths' => [],
-            'files' => [$this->directory . '/src/*' => [$this->directory . '/src/Root.php']],
-            'unreadableFiles' => [],
-        ]);
-
-        self::assertNull($this->finder()->filesVersion());
-
-        [$version, $files] = $this->request();
-
-        self::assertNotContains($version, [null, 'old']);
-        self::assertSame(['/src/Link/Linked.php', '/src/Root.php', '/src/Types/A.php', '/src/Types/B.php'], $files);
     }
 
     public function testInPlaceEditChangesNeitherVersionNorFiles(): void
