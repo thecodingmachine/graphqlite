@@ -26,14 +26,14 @@ use function array_reduce;
  */
 final class StaticTypeMapper implements TypeMapperInterface
 {
-    /** @var array<string,MutableObjectType|MutableInterfaceType> */
+    /** @var array<class-string<object>,MutableObjectType|MutableInterfaceType> */
     private readonly array $types;
 
     /** @var array<string,Type&((ResolvableMutableInputInterface&InputObjectType)|MutableObjectType|MutableInterfaceType)> */
     private readonly array $notMappedTypes;
 
     /**
-     * @param array<string,ObjectType|InterfaceType> $types An array mapping a fully qualified class name to the matching TypeInterface
+     * @param array<class-string<object>,ObjectType|InterfaceType> $types An array mapping a fully qualified class name to the matching TypeInterface
      * @param array<string,ResolvableMutableInputInterface &InputObjectType> $inputTypes An array mapping a fully qualified class name to the matching InputTypeInterface
      * @param array<int,Type&((ResolvableMutableInputInterface&InputObjectType)|MutableObjectType|MutableInterfaceType)> $notMappedTypes An array containing ObjectType or ResolvableMutableInputInterface instances that are not mapped by default to any class.
      *                              ObjectType not linked to any type by default will have to be accessed using the outputType attribute of the annotations.
@@ -45,6 +45,9 @@ final class StaticTypeMapper implements TypeMapperInterface
     )
     {
         $this->types = array_map(fn (ObjectType|InterfaceType $type) => $this->castOutputTypeToMutable($type), $types);
+        foreach ($this->types as $className => $type) {
+            $type->setMappedClassName($className);
+        }
         $this->notMappedTypes = array_reduce($notMappedTypes, function ($result, Type $type) {
             if ($type instanceof ObjectType || $type instanceof InterfaceType) {
                 $type = $this->castOutputTypeToMutable($type);

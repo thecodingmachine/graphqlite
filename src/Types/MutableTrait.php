@@ -108,6 +108,18 @@ trait MutableTrait
         return $this->className;
     }
 
+    /**
+     * Sets the PHP class of a type that was built without one
+     *
+     * @internal
+     *
+     * @param class-string<object> $className
+     */
+    public function setMappedClassName(string $className): void
+    {
+        $this->className ??= $className;
+    }
+
     private function initializeAddedFields(): void
     {
         if ($this->status === MutableInterface::STATUS_PENDING) {
