@@ -94,8 +94,7 @@ GraphQLite provide 3 default implementations:
 
 ### Registering a type mapper in Symfony
 
-If you are using the GraphQLite Symfony bundle, you can register a type mapper by tagging the service with the "graphql.type_mapper" tag,
-one of the [bundle's service tags](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#service-tags).
+If you are using the GraphQLite [Symfony bundle](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs), you can register a type mapper by tagging the service with the "graphql.type_mapper" tag.
 
 ### Registering a type mapper using the SchemaFactory
 
@@ -138,7 +137,7 @@ GraphQLite knows that is must inject a `ResolveInfo` instance because it comes w
 that implements the [`ParameterMiddlewareInterface`](https://github.com/thecodingmachine/graphqlite/blob/master/src/Mappers/Parameters/ParameterMiddlewareInterface.php)).
 
 You can register your own parameter middlewares using the `SchemaFactory::addParameterMiddleware()` method, or by tagging the
-service as "graphql.parameter_middleware" if you are using the Symfony bundle (see the [bundle's service tags](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#service-tags)).
+service as "graphql.parameter_middleware" if you are using the [Symfony bundle](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs).
 
 <div class="alert alert--info">
   Use a parameter middleware if you want to inject an argument in a method and if this argument is not a GraphQL input type or if you want to alter the way input types are imported (for instance if you want to add a validation step)

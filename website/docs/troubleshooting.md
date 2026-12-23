@@ -18,9 +18,8 @@ xdebug.max_nesting_level=500
 **Cannot autowire service "_[some input type]_": argument "$..." of method "..." is type-hinted "...", you should configure its value explicitly.**
 
 The message says that Symfony is trying to instantiate an input type as a service. This can happen if you put your
-GraphQLite controllers in the Symfony controller namespace (`App\Controller` by default). See
-[the troubleshooting page of the Symfony bundle documentation](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/troubleshooting.md#error-cannot-autowire-service-for-an-input-type)
-for the fix.
+GraphQLite controllers in the Symfony controller namespace (`App\Controller` by default). The
+[Symfony bundle documentation](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs) has a troubleshooting page with the fix.
 
 
 **Error: Cached type in registry is not the type returned by type mapper.**

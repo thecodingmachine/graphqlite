@@ -69,8 +69,8 @@ you use.
 ### Symfony users
 
 The Symfony bundle adds any autoconfigured service extending `GraphQL\Type\Definition\ObjectType` to the schema. To
-map the output type to a PHP class, add a `class` attribute to its `graphql.output_type` tag. See
-[Custom Output Types](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#custom-output-types) in the bundle documentation.
+map the output type to a PHP class, add a `class` attribute to its `graphql.output_type` tag. See the
+[Symfony bundle documentation](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs) for an example.
 
 ### Other frameworks
 
@@ -205,6 +205,5 @@ You can register your own root mapper factories using the `SchemaFactory::addRoo
 $schemaFactory->addRootTypeMapperFactory(new AnyScalarTypeMapperFactory());
 ```
 
-If you are using the Symfony bundle, the factory will be automatically registered, you have nothing to do (the service
-is automatically tagged with the "graphql.root_type_mapper_factory" tag, one of the
-[bundle's service tags](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#service-tags)).
+If you are using the [Symfony bundle](https://github.com/thecodingmachine/graphqlite-bundle/tree/master/docs), the factory will be automatically registered, you have nothing to do (the service
+is automatically tagged with the "graphql.root_type_mapper_factory" tag).
