@@ -31,11 +31,16 @@ use function array_values;
 use function array_walk_recursive;
 use function clearstatcache;
 use function count;
+use function dirname;
+use function escapeshellarg;
+use function exec;
 use function implode;
 use function is_dir;
+use function is_link;
 use function preg_grep;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
+use function Safe\json_decode;
 use function Safe\mkdir;
 use function Safe\realpath;
 use function Safe\rmdir;
@@ -48,6 +53,9 @@ use function sys_get_temp_dir;
 use function time;
 use function ucfirst;
 use function uniqid;
+use function var_export;
+
+use const PHP_BINARY;
 
 /** Builds a schema again and again from the same cache, the way the requests of a development server do. */
 #[CoversClass(SchemaFactory::class)]
@@ -271,10 +279,82 @@ class SchemaFactoryDevModeTest extends TestCase
         self::assertSame(['foo', 'linked'], $this->queries());
     }
 
+    /**
+     * @param string $link The link that is moved, which is or holds the searched directory
+     * @param string $source The searched directory, relative to the one the link leads to
+     */
+    #[TestWith(['src/Linked', ''])]
+    #[TestWith(['package', '/src'])]
+    public function testLinkMovedToTheSameClassWithAQuery(string $link, string $source): void
+    {
+        $namespace = $this->namespace . '\\Linked';
+        $this->writeQuery('src', 'foo');
+        $this->write('releases/one' . $source, 'Linked', '', $namespace);
+        $this->writeQuery('releases/two' . $source, 'linked', 'Linked');
+        $this->loader->addPsr4($namespace . '\\', $this->directory . '/' . $link . $source);
+
+        $queriesOnceLinkedTo = function (string $release) use ($link): array {
+            $path = $this->directory . '/' . $link;
+
+            if (is_link($path)) {
+                unlink($path);
+            }
+
+            symlink($this->directory . '/releases/' . $release, $path);
+            $this->letTimePass();
+
+            return $this->queriesOfNewProcess();
+        };
+
+        self::assertSame(['foo'], $queriesOnceLinkedTo('one'));
+        self::assertSame(['foo'], $this->queriesOfNewProcess());
+        self::assertSame(['foo', 'linked'], $queriesOnceLinkedTo('two'));
+        self::assertSame(['foo', 'linked'], $this->queriesOfNewProcess());
+        self::assertSame(['foo'], $queriesOnceLinkedTo('one'));
+    }
+
     /** @return list<string> */
     private function queries(ComposerFinder|null $finder = null): array
     {
         $names = $this->factory($finder)->createSchema()->getQueryType()?->getFieldNames() ?? [];
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * Same as {@see queries()}, for a class that is declared by another file from one build to the next.
+     *
+     * @return list<string>
+     */
+    private function queriesOfNewProcess(): array
+    {
+        $script = sprintf(
+            <<<'PHP'
+                require %s;
+                $loader = new Composer\Autoload\ClassLoader(%s);
+                foreach (%s as $prefix => $directories) {
+                    $loader->addPsr4($prefix, $directories);
+                }
+                $loader->register();
+                $cache = new Symfony\Component\Cache\Psr16Cache(new Symfony\Component\Cache\Adapter\FilesystemAdapter(directory: %s));
+                $container = new TheCodingMachine\GraphQLite\Containers\BasicAutoWiringContainer(new TheCodingMachine\GraphQLite\Containers\EmptyContainer());
+                $schema = (new TheCodingMachine\GraphQLite\SchemaFactory($cache, $container))
+                    ->setFinder(new Kcs\ClassFinder\Finder\ComposerFinder($loader))
+                    ->addNamespace(%s)
+                    ->createSchema();
+                echo json_encode($schema->getQueryType()->getFieldNames());
+                PHP,
+            var_export(dirname(__DIR__) . '/vendor/autoload.php', true),
+            var_export($this->directory . '/vendor', true),
+            var_export($this->loader->getPrefixesPsr4(), true),
+            var_export($this->directory . '/cache', true),
+            var_export($this->namespace, true),
+        );
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script), $output, $exitCode);
+        self::assertSame(0, $exitCode, implode("\n", $output));
+
+        $names = json_decode(implode('', $output), true);
         sort($names);
 
         return $names;

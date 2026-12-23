@@ -77,6 +77,16 @@ class FilesSnapshotTest extends TestCase
         self::assertTrue($snapshot->changed());
     }
 
+    public function testIncludesTheFilesOfTheClassAndItsSuperTypes(): void
+    {
+        $fooReflection = new \ReflectionClass(FooType::class);
+        $parentFile = $fooReflection->getParentClass()->getFileName();
+
+        self::assertTrue(FilesSnapshot::forClass($fooReflection)->includes($fooReflection->getFileName()));
+        self::assertFalse(FilesSnapshot::forClass($fooReflection)->includes($parentFile));
+        self::assertTrue(FilesSnapshot::forClass($fooReflection, true)->includes($parentFile));
+    }
+
     public function testIgnoresNonExistentFiles(): void
     {
         $nonExistentFile = '/path/to/non/existent/file.php';

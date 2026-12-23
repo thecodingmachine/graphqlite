@@ -89,6 +89,11 @@ class FilesSnapshot
         return $files;
     }
 
+    public function includes(string $file): bool
+    {
+        return isset($this->dependencies[$file]);
+    }
+
     public function changed(ModificationTimes|null $times = null): bool
     {
         $times ??= new ModificationTimes();

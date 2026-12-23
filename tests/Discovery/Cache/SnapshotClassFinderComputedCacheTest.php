@@ -398,6 +398,33 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
         }
     }
 
+    public function testLinkMovedToAFileOfTheSameTime(): void
+    {
+        $sources = $this->directory . '-src';
+        $link = $sources . '/Link';
+        mkdir($sources . '/old', recursive: true);
+        file_put_contents($sources . '/old/Other.php', '<?php');
+        touch($sources . '/old/Other.php', filemtime($this->path('Other')));
+
+        try {
+            symlink($sources . '/old', $link);
+            $this->assertSame([], $this->build($this->finder(['Other' => false], directory: $link)));
+
+            unlink($link);
+            symlink($this->directory, $link);
+            $this->assertSame(['Other'], $this->build($this->finder(['Other' => true], 'v2', directory: $link)));
+
+            unlink($link);
+            symlink($sources . '/old', $link);
+            $this->assertSame([], $this->build($this->finder(['Other' => false], 'v3', directory: $link)));
+        } finally {
+            unlink($link);
+            unlink($sources . '/old/Other.php');
+            rmdir($sources . '/old');
+            rmdir($sources);
+        }
+    }
+
     /** An editor saves by writing a temporary file and renaming it over the original, which moves the directory's time. */
     public function testMapsOnlyTheFileThatWasReplaced(): void
     {

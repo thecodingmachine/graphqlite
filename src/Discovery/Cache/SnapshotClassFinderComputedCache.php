@@ -212,18 +212,23 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 
         $filteredClassFinder = $classFinder->withPathFilter(function (string $filename) use (&$entries, &$offeredPaths, &$changed, $previousEntries) {
             $entry = $previousEntries[$filename] ?? null;
+            $realPath = realpath($filename);
 
             // If there's no entry in cache for this filename (new file or previously uncached),
-            // or if it the file has been modified since caching, we'll try to autoload
-            // the class and collect the cached information (again).
-            if (! $entry || $entry['dependencies']->changed($this->modificationTimes)) {
+            // if the file has been modified since caching, or if a link now leads to another file,
+            // we'll try to autoload the class and collect the cached information (again).
+            if (
+                ! $entry
+                || ($realPath !== false && ! $entry['dependencies']->includes($realPath))
+                || $entry['dependencies']->changed($this->modificationTimes)
+            ) {
                 // In case this file isn't a class, or doesn't match the provided namespace filter,
                 // it will not be emitted in the iterator and won't reach the `foreach()` below.
                 // So to avoid iterating over these files again, we'll mark them as non-matching.
                 // If they are matching, it'll be overwritten in the `foreach` loop below.
                 // A file offered once for each of its classes may already be there as matching.
                 $entries[$filename] ??= $this->nonMatchingEntry($filename);
-                $offeredPaths[realpath($filename) ?: $filename] = $filename;
+                $offeredPaths[$realPath ?: $filename] = $filename;
 
                 $changed = true;
 
@@ -270,11 +275,15 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
         return $offeredPaths[$filename] ?? $filename;
     }
 
-    /** @return array{dependencies: FilesSnapshot, matching: false} */
+    /**
+     * Goes by the real path, as the entry of a class does.
+     *
+     * @return array{dependencies: FilesSnapshot, matching: false}
+     */
     private function nonMatchingEntry(string $filename): array
     {
         return [
-            'dependencies' => FilesSnapshot::for([$filename], $this->modificationTimes),
+            'dependencies' => FilesSnapshot::for([realpath($filename) ?: $filename], $this->modificationTimes),
             'matching' => false,
         ];
     }
