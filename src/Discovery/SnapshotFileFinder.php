@@ -19,6 +19,7 @@ use function array_keys;
 use function assert;
 use function clearstatcache;
 use function dirname;
+use function hash;
 use function in_array;
 use function is_dir;
 use function is_file;
@@ -258,7 +259,8 @@ final class SnapshotFileFinder implements FileFinderInterface
             ];
         }
 
-        return md5(serialize($loaders));
+        // This runs for every build, and a large class map takes several times as long with md5.
+        return hash('xxh128', serialize($loaders));
     }
 
     /**
