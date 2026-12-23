@@ -99,6 +99,57 @@ In order to add a scalar type in GraphQLite, you need to:
 - create a "type mapper" that will map PHP types to the GraphQL scalar type. You do this by writing a class implementing the `RootTypeMapperInterface`.
 - create a "type mapper factory" that will be in charge of creating your "type mapper".
 
+### What your scalar's parse methods must return
+
+GraphQLite passes the PHP method that takes the argument (your query, mutation, field or input type) the value Webonyx
+parsed, without parsing it again:
+
+- for a value sent in a variable, what `parseValue()` returned;
+- for a value written in the query (a literal), what `parseLiteral()` returned;
+- for an argument or input field that was left out, its PHP default value, as declared.
+
+So `parseValue()` and `parseLiteral()` must both return the internal value your method expects (an object, for
+instance), never the raw string. When the input is invalid, throw a `GraphQL\Error\Error` (passing the node in
+`parseLiteral()`) so the client sees your message instead of "Internal server error".
+
+If your `parseLiteral()` returns `$valueNode->value`, return `$this->parseValue($valueNode->value)` instead. The example
+below checks the node in `parseLiteral()` itself, so that its `Error` carries the node.
+
+```php
+class ColorType extends ScalarType
+{
+    public string $name = 'Color';
+
+    public function serialize(mixed $value): string
+    {
+        return $value->hex;
+    }
+
+    public function parseValue(mixed $value): Color
+    {
+        if (! is_string($value)) {
+            throw new Error('Color cannot represent a non-string value: ' . Utils::printSafe($value));
+        }
+
+        return new Color($value);
+    }
+
+    public function parseLiteral(Node $valueNode, array|null $variables = null): Color
+    {
+        if (! $valueNode instanceof StringValueNode) {
+            throw new Error('Color cannot represent a non-string value', $valueNode);
+        }
+
+        return new Color($valueNode->value);
+    }
+}
+```
+
+A PHP default value is published in the schema, and Webonyx calls `serialize()` on it for introspection, so it must be
+an internal value too.
+
+### Mapping PHP types to your scalar
+
 ```php
 interface RootTypeMapperInterface
 {

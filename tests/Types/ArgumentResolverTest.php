@@ -8,6 +8,9 @@ use GraphQL\Type\Definition\Type;
 use InvalidArgumentException;
 use RuntimeException;
 use TheCodingMachine\GraphQLite\Tests\AbstractQueryProvider;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\CustomScalar\Models\Color;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\CustomScalar\Types\ColorType;
+use TheCodingMachine\GraphQLite\Types\ID;
 
 class ArgumentResolverTest extends AbstractQueryProvider
 {
@@ -32,5 +35,27 @@ class ArgumentResolverTest extends AbstractQueryProvider
                 return 'foo';
             }
         });
+    }
+
+    public function testResolveLeafReturnsParsedValue(): void
+    {
+        $argumentResolver = $this->getArgumentResolver();
+        $colorType = new ColorType();
+        $color = new Color('#ff0000');
+
+        $resolved = $argumentResolver->resolve(null, [$color], null, $this->createMock(ResolveInfo::class), Type::nonNull(Type::listOf(Type::nonNull($colorType))));
+
+        $this->assertSame([$color], $resolved);
+        $this->assertSame([], $colorType->parsedValues);
+    }
+
+    public function testResolveIdWrapsValue(): void
+    {
+        $argumentResolver = $this->getArgumentResolver();
+
+        $resolved = $argumentResolver->resolve(null, '42', null, $this->createMock(ResolveInfo::class), Type::id());
+
+        $this->assertInstanceOf(ID::class, $resolved);
+        $this->assertSame('42', $resolved->val());
     }
 }

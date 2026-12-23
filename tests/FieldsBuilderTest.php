@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite\Tests;
 
+use DateTimeImmutable;
 use GraphQL\Type\Definition\BooleanType;
 use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\FloatType;
@@ -130,8 +131,8 @@ class FieldsBuilderTest extends AbstractQueryProvider
             ],
             'boolean' => true,
             'float' => 4.2,
-            'dateTimeImmutable' => '2017-01-01 01:01:01',
-            'dateTime' => '2017-01-01 01:01:01',
+            'dateTimeImmutable' => new DateTimeImmutable('2017-01-01 01:01:01'),
+            'dateTime' => new DateTimeImmutable('2017-01-01 01:01:01'),
             'id' => 42,
             'enum' => TestEnum::ON,
         ];
