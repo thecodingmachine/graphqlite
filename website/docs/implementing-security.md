@@ -5,7 +5,7 @@ sidebar_label: Connecting security to your framework
 ---
 
 <div class="alert alert--info">
-    At the time of writing, the Symfony Bundle and the Laravel package handle this implementation. For the latest documentation, please see their respective Github repositories.
+    If you use a <a href="other-frameworks#framework-integrations">framework integration</a>, check its documentation before implementing this yourself.
 </div>
 
 GraphQLite needs to know if a user is logged or not, and what rights it has.

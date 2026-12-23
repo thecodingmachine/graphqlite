@@ -7,7 +7,6 @@ sidebar_label: Queries
 In GraphQLite, GraphQL queries are created by writing methods in *controller* classes.
 
 Those classes must be in the controllers namespaces which has been defined when you configured GraphQLite.
-For instance, in Symfony, the controllers namespace is `App\Controller` by default.
 
 ## Simple query
 
@@ -55,11 +54,6 @@ The default GraphQL endpoint is `/graphql`.
 
 The easiest way to test a GraphQL endpoint is to use [GraphiQL](https://github.com/graphql/graphiql) or
 [Altair](https://altair.sirmuel.design/) clients (they are available as Chrome or Firefox plugins)
-
-<div class="alert alert--info">
-    If you are using the Symfony bundle, GraphiQL is also directly embedded.<br />
-    Simply head to <code>http://[path-to-my-app]/graphiql</code>
-</div>
 
 Here a query using our simple *Hello World* example:
 
@@ -119,7 +113,7 @@ The `#[Type]` attribute is used to inform GraphQLite that the `Product` class is
 The `#[Field]` attribute is used to define the GraphQL fields. This attribute must be put on a **public method**.
 
 The `Product` class must be in one of the *types* namespaces. As for *controller* classes, you configured this namespace when you installed
-GraphQLite. By default, in Symfony, the allowed types namespaces are `App\Entity` and `App\Types`.
+GraphQLite.
 
 This query is equivalent to the following [GraphQL type language](https://graphql.org/learn/schema/#type-language):
 

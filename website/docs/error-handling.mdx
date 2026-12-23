@@ -137,7 +137,7 @@ If an exception that does not implement `ClientAware` is thrown, by default, Gra
 The exception will propagate to your framework error handler/middleware that is in charge of displaying the classical error page.
 
 You can [change the underlying behaviour of Webonyx to catch any exception and turn them into GraphQL errors](http://webonyx.github.io/graphql-php/error-handling/#debugging-tools).
-The way you adjust the error settings depends on the framework you are using ([Symfony](symfony-bundle.md), [Laravel](laravel-package.md)).
+The way you adjust the error settings depends on the framework you are using.
 
 <div class="alert alert--info">To be clear: we strongly discourage changing this setting. We strongly believe that the
 default "RETHROW_UNSAFE_EXCEPTIONS" setting of Webonyx is the only sane setting (only putting in "errors" section exceptions

@@ -25,7 +25,6 @@ As an example, GraphQLite uses *parameter middlewares* internally to:
   In the query above, the `$info` argument is filled with the Webonyx `ResolveInfo` class thanks to the
   [`ResolveInfoParameterHandler parameter middleware`](https://github.com/thecodingmachine/graphqlite/blob/master/src/Mappers/Parameters/ResolveInfoParameterHandler.php)
 - Inject a service from the container when you use the `#[Autowire]` attribute
-- Perform validation with the `#[Validate]` attribute (in Laravel package)
 
 <!-- https://docs.google.com/drawings/d/10zHfWdbvEab6_dyQBcM68_I_bXQkZtO5ePqt4jdDlk8/edit?usp=sharing -->
 
@@ -159,5 +158,3 @@ You can register your own parameter middlewares using the `SchemaFactory::addPar
 ```php
 $schemaFactory->addParameterMiddleware(new ContainerParameterHandler($container));
 ```
-
-If you are using the Symfony bundle, you can tag the service as "graphql.parameter_middleware".
