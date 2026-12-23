@@ -277,6 +277,25 @@ class SchemaFactoryDevModeTest extends TestCase
         self::assertSame(['foo', 'linked'], $this->queries());
     }
 
+    public function testFileReplacedByADirectoryOfTheSameNameAndBack(): void
+    {
+        $file = $this->directory . '/src/Bar.php';
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('src', 'bar');
+
+        self::assertSame(['bar', 'foo'], $this->queriesOfNewProcess());
+
+        unlink($file);
+        mkdir($file);
+        self::assertSame(['foo'], $this->queriesOfNewProcess());
+        self::assertSame(['foo'], $this->queriesOfNewProcess());
+
+        rmdir($file);
+        $this->writeQuery('src', 'bar');
+        self::assertSame(['bar', 'foo'], $this->queriesOfNewProcess());
+        self::assertSame(['bar', 'foo'], $this->queriesOfNewProcess());
+    }
+
     /**
      * @param string $link The link that is moved, which is or holds the searched directory
      * @param string $source The searched directory, relative to the one the link leads to

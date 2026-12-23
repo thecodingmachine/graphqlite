@@ -26,7 +26,8 @@ final class SnapshotFileInfo extends SplFileInfo
 
     public function isReadable(): bool
     {
-        $isReadable = parent::isReadable();
+        // A directory that has taken the place of the file is readable too.
+        $isReadable = parent::isReadable() && ! $this->isDir();
         ($this->onReadabilityChecked)($this->file, $isReadable);
 
         return $isReadable;
