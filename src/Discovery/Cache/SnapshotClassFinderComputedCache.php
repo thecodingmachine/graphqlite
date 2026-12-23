@@ -50,7 +50,9 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
         private readonly ModificationTimes|null $modificationTimes = null,
     )
     {
-        $this->changedClasses = new WeakMap();
+        /** @var WeakMap<ClassFinder, array<string, list<ReflectionClass<object>>>> $changedClasses */
+        $changedClasses = new WeakMap();
+        $this->changedClasses = $changedClasses;
     }
 
     /**
@@ -154,6 +156,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
      */
     private function changedClasses(ClassFinder $classFinder, array $changedFiles): array
     {
+        /** @var array<string, list<ReflectionClass<object>>> $classes */
         $classes = $this->changedClasses[$classFinder] ?? [];
         $missingFiles = array_diff_key($changedFiles, $classes);
 
@@ -169,7 +172,8 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
             }
 
             $classes[$filename] ??= [];
-            $offeredPaths[realpath($filename) ?: $filename] = $filename;
+            $realPath = realpath($filename);
+            $offeredPaths[$realPath === false ? $filename : $realPath] = $filename;
 
             return true;
         });
@@ -180,7 +184,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 
         // Without shared times the instance may be used for more than one build, and the files may change in between.
         if ($this->modificationTimes !== null) {
-            $this->changedClasses[$classFinder] = $classes;
+            $this->changedClasses->offsetSet($classFinder, $classes);
         }
 
         return $classes;
@@ -228,7 +232,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
                 // If they are matching, it'll be overwritten in the `foreach` loop below.
                 // A file offered once for each of its classes may already be there as matching.
                 $entries[$filename] ??= $this->nonMatchingEntry($filename);
-                $offeredPaths[$realPath ?: $filename] = $filename;
+                $offeredPaths[$realPath === false ? $filename : $realPath] = $filename;
 
                 $changed = true;
 
@@ -282,8 +286,10 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
      */
     private function nonMatchingEntry(string $filename): array
     {
+        $realPath = realpath($filename);
+
         return [
-            'dependencies' => FilesSnapshot::for([realpath($filename) ?: $filename], $this->modificationTimes),
+            'dependencies' => FilesSnapshot::for([$realPath === false ? $filename : $realPath], $this->modificationTimes),
             'matching' => false,
         ];
     }
