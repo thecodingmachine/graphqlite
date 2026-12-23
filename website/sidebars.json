@@ -44,7 +44,6 @@
       "argument-resolving",
       "extend-input-type",
       "multiple-output-types",
-      "symfony-bundle-advanced",
       "laravel-package-advanced",
       "internals",
       "troubleshooting",

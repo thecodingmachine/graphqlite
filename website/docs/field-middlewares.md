@@ -140,4 +140,5 @@ The final thing we have to do is to register the middleware.
   $schemaFactory->addFieldMiddleware(new OnlyDebugFieldMiddleware());
   ```
 
-- If you are using the Symfony bundle, you can register your field middleware services by tagging them with the `graphql.field_middleware` tag.
+- If you are using the Symfony bundle, you can register your field middleware services by tagging them with the `graphql.field_middleware` tag
+  (see the [bundle's service tags](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#service-tags)).

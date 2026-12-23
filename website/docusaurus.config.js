@@ -63,6 +63,11 @@ module.exports={
           {
             "from": "/changelog",
             "to": "/docs/changelog"
+          },
+          // Ignored, with a build warning, for as long as the latest docs version still has this page
+          {
+            "from": "/docs/symfony-bundle-advanced",
+            "to": "/docs/symfony-bundle"
           }
         ]
       }

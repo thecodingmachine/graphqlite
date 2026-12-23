@@ -160,4 +160,5 @@ You can register your own parameter middlewares using the `SchemaFactory::addPar
 $schemaFactory->addParameterMiddleware(new ContainerParameterHandler($container));
 ```
 
-If you are using the Symfony bundle, you can tag the service as "graphql.parameter_middleware".
+If you are using the Symfony bundle, you can tag the service as "graphql.parameter_middleware" (see the
+[bundle's service tags](https://github.com/thecodingmachine/graphqlite-bundle/blob/master/docs/extending.md#service-tags)).
