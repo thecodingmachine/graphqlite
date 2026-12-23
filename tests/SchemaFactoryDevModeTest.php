@@ -38,6 +38,7 @@ use function implode;
 use function is_dir;
 use function is_link;
 use function preg_grep;
+use function Safe\file_get_contents;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
 use function Safe\json_decode;
@@ -351,8 +352,15 @@ class SchemaFactoryDevModeTest extends TestCase
             var_export($this->directory . '/cache', true),
             var_export($this->namespace, true),
         );
-        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script), $output, $exitCode);
-        self::assertSame(0, $exitCode, implode("\n", $output));
+        // A dependency may print PHP warnings, which must not end up in the JSON.
+        $errorFile = $this->directory . '/errors.txt';
+        exec(sprintf(
+            '%s -d display_errors=stderr -r %s 2> %s',
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg($script),
+            escapeshellarg($errorFile),
+        ), $output, $exitCode);
+        self::assertSame(0, $exitCode, implode("\n", $output) . "\n" . file_get_contents($errorFile));
 
         $names = json_decode(implode('', $output), true);
         sort($names);
