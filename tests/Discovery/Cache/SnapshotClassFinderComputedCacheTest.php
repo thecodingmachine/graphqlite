@@ -26,7 +26,6 @@ use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\VersionedClassFinder;
 use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
-use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\TestType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooExtendType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooType;
@@ -57,8 +56,6 @@ use function uniqid;
 #[CoversClass(SnapshotClassFinderComputedCache::class)]
 class SnapshotClassFinderComputedCacheTest extends TestCase
 {
-    use ForgetsRegisteredLoaders;
-
     use ForgetsRegisteredLoaders;
 
     /** The files offered by the finder, and whether each declares a class */

@@ -55,8 +55,6 @@ class SnapshotFileFinderTest extends TestCase
 {
     use ForgetsRegisteredLoaders;
 
-    use ForgetsRegisteredLoaders;
-
     private string $directory;
     private ClassLoader $loader;
     private Psr16Cache $cache;
@@ -282,7 +280,6 @@ class SnapshotFileFinderTest extends TestCase
 
     /** The searched directory, or one inside it, is reached through a link that is pointed at another directory. */
     #[TestWith(['/src/Types/Release'])]
-    #[TestWith(['/src/Release'])]
     #[TestWith(['/src/Release'])]
     #[TestWith(['/src'])]
     public function testLinkLedToAnotherDirectoryWithTheSameTimes(string $link): void

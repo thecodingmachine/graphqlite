@@ -22,7 +22,6 @@ use TheCodingMachine\GraphQLite\Containers\EmptyContainer;
 use TheCodingMachine\GraphQLite\Schema;
 use TheCodingMachine\GraphQLite\SchemaFactory;
 use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
-use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
 use TheCodingMachine\GraphQLite\Types\ID;
 
 use function array_filter;
@@ -54,8 +53,6 @@ use function uniqid;
 #[CoversClass(SchemaFactory::class)]
 class SchemaFactoryDevModeTest extends TestCase
 {
-    use ForgetsRegisteredLoaders;
-
     use ForgetsRegisteredLoaders;
 
     private string $directory;
