@@ -7,8 +7,6 @@ namespace TheCodingMachine\GraphQLite\Cache;
 use ReflectionClass;
 
 use function array_unique;
-use function is_file;
-use function Safe\filemtime;
 
 class FilesSnapshot
 {
@@ -19,26 +17,39 @@ class FilesSnapshot
     {
     }
 
-    /** @param list<string> $files */
-    public static function for(array $files): self
+    /**
+     * With `$times`, a file edited since it was first asked about is recorded with its older time. What was computed
+     * from it may predate the edit, so the next build has to see it as changed.
+     *
+     * @param list<string> $files
+     */
+    public static function for(array $files, ModificationTimes|null $times = null): self
     {
+        $times ??= new ModificationTimes();
         $dependencies = [];
 
         foreach (array_unique($files) as $file) {
-            if (! is_file($file)) {
+            $modificationTime = $times->ofExisting($file);
+
+            if ($modificationTime === false) {
                 continue;
             }
 
-            $dependencies[$file] = filemtime($file);
+            $dependencies[$file] = $modificationTime;
         }
 
         return new self($dependencies);
     }
 
-    public static function forClass(ReflectionClass $class, bool $withInheritance = false): self
+    public static function forClass(
+        ReflectionClass $class,
+        bool $withInheritance = false,
+        ModificationTimes|null $times = null,
+    ): self
     {
         return self::for(
             self::dependencies($class, $withInheritance),
+            $times,
         );
     }
 
@@ -78,10 +89,12 @@ class FilesSnapshot
         return $files;
     }
 
-    public function changed(): bool
+    public function changed(ModificationTimes|null $times = null): bool
     {
+        $times ??= new ModificationTimes();
+
         foreach ($this->dependencies as $filename => $modificationTime) {
-            if (! is_file($filename) || $modificationTime !== filemtime($filename)) {
+            if ($modificationTime !== $times->of($filename)) {
                 return true;
             }
         }

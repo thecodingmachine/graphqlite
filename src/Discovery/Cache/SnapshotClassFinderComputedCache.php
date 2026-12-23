@@ -7,6 +7,7 @@ namespace TheCodingMachine\GraphQLite\Discovery\Cache;
 use Psr\SimpleCache\CacheInterface;
 use ReflectionClass;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 
 use function sprintf;
@@ -31,6 +32,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 {
     public function __construct(
         private readonly CacheInterface $cache,
+        private readonly ModificationTimes|null $modificationTimes = null,
     )
     {
     }
@@ -78,20 +80,20 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
         // The size of the cache may be huge, so let's avoid writes when unnecessary.
         $changed = false;
 
-        $classFinder = $classFinder->withPathFilter(static function (string $filename) use (&$entries, &$result, &$changed, $previousEntries) {
+        $classFinder = $classFinder->withPathFilter(function (string $filename) use (&$entries, &$result, &$changed, $previousEntries) {
             /** @var array{ data: TEntry, dependencies: FilesSnapshot, matching: bool } $entry */
             $entry = $previousEntries[$filename] ?? null;
 
             // If there's no entry in cache for this filename (new file or previously uncached),
             // or if it the file has been modified since caching, we'll try to autoload
             // the class and collect the cached information (again).
-            if (! $entry || $entry['dependencies']->changed()) {
+            if (! $entry || $entry['dependencies']->changed($this->modificationTimes)) {
                 // In case this file isn't a class, or doesn't match the provided namespace filter,
                 // it will not be emitted in the iterator and won't reach the `foreach()` below.
                 // So to avoid iterating over these files again, we'll mark them as non-matching.
                 // If they are matching, it'll be overwritten in the `foreach` loop below.
                 $entries[$filename] = [
-                    'dependencies' => FilesSnapshot::for([$filename]),
+                    'dependencies' => FilesSnapshot::for([$filename], $this->modificationTimes),
                     'matching' => false,
                 ];
 
@@ -114,7 +116,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 
             $result[$filename] = $map($classReflection);
             $entries[$filename] = [
-                'dependencies' => FilesSnapshot::forClass($classReflection, true),
+                'dependencies' => FilesSnapshot::forClass($classReflection, true, $this->modificationTimes),
                 'data' => $result[$filename],
                 'matching' => true,
             ];

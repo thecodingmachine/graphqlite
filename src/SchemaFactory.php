@@ -12,11 +12,13 @@ use Kcs\ClassFinder\Finder\ComposerFinder;
 use Kcs\ClassFinder\Finder\FinderInterface;
 use Psr\Container\ContainerInterface;
 use Psr\SimpleCache\CacheInterface;
+use ReflectionClass;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\Psr16Adapter;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
 use TheCodingMachine\GraphQLite\Cache\ClassBoundCache;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Cache\SnapshotClassBoundCache;
 use TheCodingMachine\GraphQLite\Directives\DirectiveAstBuilder;
 use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
@@ -429,9 +431,13 @@ class SchemaFactory
         $authorizationService = $this->authorizationService ?: new FailAuthorizationService();
         $typeResolver = new TypeResolver();
         $namespacedCache = new NamespacedCache($this->cache);
+        $modificationTimes = new ModificationTimes();
         $classBoundCache = $this->classBoundCache ?: new SnapshotClassBoundCache(
             $this->cache,
-            $this->devMode ? FilesSnapshot::forClass(...) : FilesSnapshot::alwaysUnchanged(...),
+            $this->devMode
+                ? static fn (ReflectionClass $class, bool $withInheritance) => FilesSnapshot::forClass($class, $withInheritance, $modificationTimes)
+                : FilesSnapshot::alwaysUnchanged(...),
+            $modificationTimes,
         );
         $docBlockFactory = new CachedDocBlockFactory(
             $classBoundCache,
@@ -443,7 +449,7 @@ class SchemaFactory
         $typeRegistry = new TypeRegistry();
         $classFinder = $this->createClassFinder();
         $classFinderComputedCache = $this->devMode ?
-            new SnapshotClassFinderComputedCache($this->cache) :
+            new SnapshotClassFinderComputedCache($this->cache, $modificationTimes) :
             new HardClassFinderComputedCache($this->cache);
 
         $expressionLanguage = $this->expressionLanguage ?: new ExpressionLanguage($symfonyCache);
