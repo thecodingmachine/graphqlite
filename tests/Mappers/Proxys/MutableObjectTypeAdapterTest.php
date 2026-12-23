@@ -2,6 +2,7 @@
 
 namespace TheCodingMachine\GraphQLite\Tests\Mappers\Proxys;
 
+use GraphQL\Error\InvariantViolation;
 use GraphQL\Type\Definition\InterfaceType;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
@@ -90,6 +91,25 @@ class MutableObjectTypeAdapterTest extends TestCase
         $this->assertCount(4, $fields);
         $this->assertArrayHasKey('test', $fields);
         $this->assertSame(Type::int(), $fields['test']->getType());
+    }
+
+    public function testFieldLookupsSeeAddedFields(): void
+    {
+        $type = $this->getAdapter();
+        $type->addFields(static fn () => ['bar' => ['type' => Type::string()]]);
+        $type->freeze();
+
+        $this->assertSame('bar', $type->getField('bar')->name);
+        $this->assertSame($type->getFields()['bar'], $type->findField('bar'));
+        $this->assertTrue($type->hasField('bar'));
+        $this->assertTrue($type->hasField('foo'));
+        $this->assertFalse($type->hasField('baz'));
+        $this->assertNull($type->findField('baz'));
+        $this->assertEqualsCanonicalizing(['foo', 'bar'], $type->getFieldNames());
+
+        $this->expectException(InvariantViolation::class);
+        $this->expectExceptionMessage('Field "baz" is not defined for type "TestLegacyObject"');
+        $type->getField('baz');
     }
 
     public function testHasFieldError(): void
