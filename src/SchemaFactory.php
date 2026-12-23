@@ -676,7 +676,7 @@ class SchemaFactory
         // Because this finder may be iterated more than once, we need to make
         // sure that the filesystem is only hit once in the lifetime of the application,
         // as that may be expensive for larger projects or non-native filesystems.
-        // In dev mode the list is also kept between requests, for as long as no directory has changed.
+        // In dev mode the list is also kept between requests, for as long as the names in the directories are the same.
         if ($finder instanceof ComposerFinder) {
             if ($this->devMode) {
                 $hash = md5(serialize(self::finderSettings($finder)));

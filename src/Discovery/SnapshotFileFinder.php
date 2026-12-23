@@ -5,46 +5,53 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Discovery;
 
 use Composer\Autoload\ClassLoader;
-use FilesystemIterator;
+use DirectoryIterator;
 use Kcs\ClassFinder\FileFinder\FileFinderInterface;
 use Kcs\ClassFinder\PathNormalizer;
 use Psr\SimpleCache\CacheInterface;
-use RecursiveCallbackFilterIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
+use UnexpectedValueException;
 
+use function array_intersect_key;
 use function array_keys;
-use function assert;
+use function array_push;
 use function clearstatcache;
 use function dirname;
 use function hash;
 use function in_array;
 use function is_dir;
-use function is_file;
 use function is_link;
 use function is_readable;
-use function ksort;
 use function md5;
 use function realpath;
-use function Safe\glob;
+use function rtrim;
 use function serialize;
 use function sort;
+use function str_contains;
 use function str_ends_with;
 use function strtolower;
 use function time;
 
+use const DIRECTORY_SEPARATOR;
+use const SORT_STRING;
+
 /**
- * Finds the same files as {@see \Kcs\ClassFinder\FileFinder\DefaultFileFinder}, and only walks the directories again
- * when the modification time of one of them has moved, a link leads somewhere else, or a file that couldn't be read
+ * Finds the same PHP files as {@see \Kcs\ClassFinder\FileFinder\DefaultFileFinder}, and only looks at each of them again
+ * when the names in one of the directories have changed, a link leads somewhere else, or a file that couldn't be read
  * now can.
  *
- * Make a new one for each schema build: the list is checked once, then stays the same for the life of the instance.
+ * The names are compared rather than the modification time of the directory, which a filesystem shared with a container
+ * can keep reporting as unchanged for minutes.
+ *
+ * Make a new one for each schema build: each directory is read once, then the list stays the same for the life of the
+ * instance.
  *
  * Only patterns of the form `directory/*` are supported, the only ones the class finder searches for.
  *
  * @internal
+ *
+ * @phpstan-type Names list<string>|false
+ * @phpstan-type Record array{version: string, loaders: string, mapTimes: array<string, int|false>, directories: array<string, Names>, realPaths: array<string, string|false>, files: array<string, list<string>>, unreadableFiles: array<string, true>}
  */
 final class SnapshotFileFinder implements FileFinderInterface
 {
@@ -56,20 +63,29 @@ final class SnapshotFileFinder implements FileFinderInterface
         'autoload_static.php',
     ];
 
-    /** In seconds. Some filesystems only keep even seconds, and a mounted one may have a clock that runs behind. */
-    private const TIME_MARGIN = 2;
+    /**
+     * How long ago, in seconds, an autoload map must have been written for its time to be trusted. Some filesystems
+     * only keep even seconds, and a mounted one may have a clock that runs behind.
+     */
+    private const MAP_TIME_MARGIN = 2;
 
     private readonly string $cacheKey;
 
     private bool $loaded = false;
+
+    /** Taken before the times of the autoload maps */
+    private int $loadedAt = 0;
 
     private string $loaders = '';
 
     /** @var array<string, int|false> Modification times of the autoload maps, false for a missing one */
     private array $mapTimes = [];
 
-    /** @var array<string, int|false> Modification times of the directories, false for a missing one */
-    private array $directoryTimes = [];
+    /** @var array<string, Names> What has been read by this instance, see {@see names()} */
+    private array $names = [];
+
+    /** @var array<string, Names> The names in the directories the files were found in, see {@see names()} */
+    private array $directories = [];
 
     /** @var array<string, string|false> Real paths of the searched directories and of links, false for a missing one */
     private array $realPaths = [];
@@ -79,10 +95,7 @@ final class SnapshotFileFinder implements FileFinderInterface
 
     private string|null $version = null;
 
-    /** Taken before the first directory is read */
-    private int $walkedAt = 0;
-
-    /** @var array<string, true> PHP files the class finder skips, by path. Making one readable moves no time. */
+    /** @var array<string, true> PHP files the class finder skips, by path. Making one readable changes no name. */
     private array $unreadableFiles = [];
 
     /** Whether a file turned out to have gone, or to have become readable or unreadable, since the list was made */
@@ -95,7 +108,7 @@ final class SnapshotFileFinder implements FileFinderInterface
         private readonly ModificationTimes $modificationTimes,
         private readonly ClassLoader $loader,
     ) {
-        $this->cacheKey = 'classFinderFiles.' . $hash;
+        $this->cacheKey = 'classFinderDirectories.' . $hash;
     }
 
     /** @inheritDoc */
@@ -105,7 +118,7 @@ final class SnapshotFileFinder implements FileFinderInterface
 
         if (! isset($this->files[$pattern])) {
             $this->version = null;
-            $this->files[$pattern] = $this->walk($pattern);
+            $this->files[$pattern] = $this->filesOf($pattern);
         }
 
         $onReadabilityChecked = $this->compareReadability(...);
@@ -116,13 +129,13 @@ final class SnapshotFileFinder implements FileFinderInterface
     }
 
     /**
-     * Identifies the files, however recent they are and whatever the times of their directories.
+     * Identifies the files, whatever else the directories hold.
      *
      * Returns null until every pattern has been searched, unless a stored list tells which ones there are. Also null
      * when a file turns out to have gone or become unreadable since the list was made, or when an autoload map could
      * still change without being noticed.
      *
-     * A listed file that becomes unreadable moves no time. It is still offered until the finder has been iterated
+     * A listed file that becomes unreadable changes no name. It is still offered until the finder has been iterated
      * again, and loading its class fails.
      */
     public function version(): string|null
@@ -132,55 +145,44 @@ final class SnapshotFileFinder implements FileFinderInterface
         return $this->version;
     }
 
-    /**
-     * Stores the list, unless a directory has changed too recently for its time to be trusted. To be called once every
-     * pattern has been searched, as a partial list would hide files.
-     */
+    /** Stores the list. To be called once every pattern has been searched, as a partial list would hide files. */
     public function save(): void
     {
         $this->load();
 
-        if ($this->version !== null || $this->isOutdated || ! $this->canTrust($this->mapTimes)) {
+        if ($this->version !== null || $this->isOutdated || ! $this->canTrustMapTimes()) {
             return;
         }
 
         $this->version = $this->filesHash();
-
-        if (! $this->canTrust($this->directoryTimes)) {
-            return;
-        }
-
         $this->cache->set($this->cacheKey, [
             'version' => $this->version,
             'loaders' => $this->loaders,
             'mapTimes' => $this->mapTimes,
-            'directoryTimes' => $this->directoryTimes,
+            'directories' => $this->directories,
             'realPaths' => $this->realPaths,
             'files' => $this->files,
             'unreadableFiles' => $this->unreadableFiles,
         ]);
     }
 
-    /**
-     * Leaves out the times of the directories, which also move when a file is replaced by one of the same name. The
-     * order in which a directory lists its files may change then too.
-     */
+    /** Only the links that lead to one of the files count, as an editor or a tool may leave any other. */
     private function filesHash(): string
     {
-        $realPaths = $this->realPaths;
-        ksort($realPaths);
+        $pathsToFiles = [];
 
-        $filesPerPattern = $this->files;
-        ksort($filesPerPattern);
-
-        foreach ($filesPerPattern as &$files) {
-            sort($files);
+        foreach ($this->files as $files) {
+            foreach ($files as $path) {
+                while (! isset($pathsToFiles[$path])) {
+                    $pathsToFiles[$path] = true;
+                    $path = dirname($path);
+                }
+            }
         }
 
-        $unreadableFiles = $this->unreadableFiles;
-        ksort($unreadableFiles);
+        $realPaths = array_intersect_key($this->realPaths, $pathsToFiles);
 
-        return md5(serialize([$this->loaders, $this->mapTimes, $realPaths, $filesPerPattern, $unreadableFiles]));
+        return md5(serialize([$this->loaders, $this->mapTimes, $realPaths, $this->files, $this->unreadableFiles]));
     }
 
     private function load(): void
@@ -190,25 +192,20 @@ final class SnapshotFileFinder implements FileFinderInterface
         }
 
         $this->loaded = true;
-        $this->walkedAt = time();
+        $this->loadedAt = time();
         $this->loaders = $this->loadersHash();
 
         // PHP remembers the last path it looked at and where links lead, which would hide a change in a process that
         // serves many requests.
         clearstatcache(true);
 
-        /** @var array{version: string, loaders: string, mapTimes: array<string, int|false>, directoryTimes: array<string, int|false>, realPaths: array<string, string|false>, files: array<string, list<string>>, unreadableFiles: array<string, true>}|null $record */
-        $record = $this->cache->get($this->cacheKey);
-
+        $record = $this->storedRecord();
         $isOfSameLoaders = $record !== null && $record['loaders'] === $this->loaders;
 
-        if (
-            $isOfSameLoaders
-            && ! $this->moved($record['mapTimes'] + $record['directoryTimes'], $record['realPaths'], $record['unreadableFiles'])
-        ) {
+        if ($isOfSameLoaders && ! $this->isStale($record)) {
             $this->version = $record['version'];
             $this->mapTimes = $record['mapTimes'];
-            $this->directoryTimes = $record['directoryTimes'];
+            $this->directories = $record['directories'];
             $this->realPaths = $record['realPaths'];
             $this->files = $record['files'];
             $this->unreadableFiles = $record['unreadableFiles'];
@@ -229,10 +226,16 @@ final class SnapshotFileFinder implements FileFinderInterface
 
         // The same loaders are searched for the same patterns, so the version can be known before the finder is iterated.
         foreach (array_keys($record['files']) as $pattern) {
-            $this->files[$pattern] = $this->walk($pattern);
+            $this->files[$pattern] = $this->filesOf($pattern);
         }
 
         $this->save();
+    }
+
+    /** @return Record|null */
+    private function storedRecord(): array|null
+    {
+        return $this->cache->get($this->cacheKey);
     }
 
     /**
@@ -263,28 +266,30 @@ final class SnapshotFileFinder implements FileFinderInterface
         return hash('xxh128', serialize($loaders));
     }
 
-    /**
-     * @param array<string, int|false> $times
-     * @param array<string, string|false> $realPaths
-     * @param array<string, true> $unreadableFiles
-     */
-    private function moved(array $times, array $realPaths, array $unreadableFiles): bool
+    /** @param Record $record */
+    private function isStale(array $record): bool
     {
-        foreach (array_keys($unreadableFiles) as $file) {
+        foreach (array_keys($record['unreadableFiles']) as $file) {
             if (is_readable($file)) {
                 return true;
             }
         }
 
-        // A link can be pointed at another directory with the same time, and its target can go and come back.
-        foreach ($realPaths as $path => $realPath) {
+        // A link can be pointed at another directory with the same names, and its target can go and come back.
+        foreach ($record['realPaths'] as $path => $realPath) {
             if ($realPath !== realpath($path)) {
                 return true;
             }
         }
 
-        foreach ($times as $path => $time) {
+        foreach ($record['mapTimes'] as $path => $time) {
             if ($time !== $this->modificationTimes->of($path)) {
+                return true;
+            }
+        }
+
+        foreach ($record['directories'] as $directory => $names) {
+            if ($names !== $this->names($directory)) {
                 return true;
             }
         }
@@ -292,15 +297,11 @@ final class SnapshotFileFinder implements FileFinderInterface
         return false;
     }
 
-    /**
-     * Times have a resolution of one second at best, so a file added right after the walk may not move them.
-     *
-     * @param array<string, int|false> $times
-     */
-    private function canTrust(array $times): bool
+    /** Times have a resolution of one second at best, so a map written again right after may keep the same one. */
+    private function canTrustMapTimes(): bool
     {
-        foreach ($times as $time) {
-            if ($time !== false && $time >= $this->walkedAt - self::TIME_MARGIN) {
+        foreach ($this->mapTimes as $time) {
+            if ($time !== false && $time >= $this->loadedAt - self::MAP_TIME_MARGIN) {
                 return false;
             }
         }
@@ -309,67 +310,91 @@ final class SnapshotFileFinder implements FileFinderInterface
     }
 
     /** @return list<string> */
-    private function walk(string $pattern): array
+    private function filesOf(string $pattern): array
+    {
+        $root = PathNormalizer::resolvePath(dirname($pattern));
+        $this->realPaths[$root] = realpath($root);
+
+        return $this->filesIn($root);
+    }
+
+    /**
+     * Goes by the names that are stored with the files, and never asks whether a file still exists. A shared filesystem
+     * may go on saying that it does for a moment after it was deleted.
+     *
+     * @return list<string>
+     */
+    private function filesIn(string $directory): array
     {
         $files = [];
+        $names = $this->names($directory);
+        $this->directories[$directory] = $names;
 
-        // The time of a directory is always recorded before it is read, so that a file added in between moves it.
-        $root = dirname($pattern);
-        $this->recordTime($root);
-        $this->recordRealPath($root);
+        foreach ($names === false ? [] : $names as $name) {
+            $path = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $name;
 
-        foreach (glob($pattern) as $path) {
             if (is_link($path)) {
-                $this->recordRealPath($path);
+                $this->realPaths[$path] = realpath($path);
+
+                // The target may appear later, which changes the real path.
+                if ($this->realPaths[$path] === false) {
+                    continue;
+                }
             }
 
-            if (is_file($path)) {
-                $files[] = $this->foundFile($path);
+            if (str_ends_with(strtolower($name), '.php') && ! is_dir($path)) {
+                $files[] = $path;
+
+                if (! is_readable($path)) {
+                    $this->unreadableFiles[$path] = true;
+                }
 
                 continue;
             }
 
-            $this->recordTime($path);
-
-            if (! is_dir($path)) {
+            // A file can be replaced by a directory of the same name, so it is recorded as one that can't be read. That
+            // isn't needed for a name with a dot, which can't be part of a namespace.
+            if (str_contains($name, '.') && ! is_dir($path)) {
                 continue;
             }
 
-            $children = new RecursiveIteratorIterator(
-                new RecursiveCallbackFilterIterator(
-                    new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS | FilesystemIterator::FOLLOW_SYMLINKS),
-                    static fn (SplFileInfo $child): bool => $child->getBasename()[0] !== '.',
-                ),
-                RecursiveIteratorIterator::SELF_FIRST,
-            );
-
-            foreach ($children as $childPath => $child) {
-                assert($child instanceof SplFileInfo);
-                if ($child->isLink()) {
-                    $this->recordRealPath($childPath);
-                }
-
-                if ($child->isFile()) {
-                    $files[] = $this->foundFile($childPath);
-                } else {
-                    // A directory, or a link whose target is missing and may appear later.
-                    $this->recordTime($childPath);
-                }
-            }
+            array_push($files, ...$this->filesIn($path));
         }
 
         return $files;
     }
 
-    private function foundFile(string $path): string
+    /**
+     * The names in a directory, without the hidden ones, or false when it can't be read. Sorted, as a filesystem may
+     * return them in another order each time.
+     *
+     * @return Names
+     */
+    private function names(string $directory): array|false
     {
-        $file = PathNormalizer::resolvePath($path);
-
-        if (str_ends_with(strtolower($file), '.php') && ! is_readable($file)) {
-            $this->unreadableFiles[$file] = true;
+        if (isset($this->names[$directory])) {
+            return $this->names[$directory];
         }
 
-        return $file;
+        $names = [];
+
+        try {
+            foreach (new DirectoryIterator($directory) as $file) {
+                $name = $file->getFilename();
+
+                if ($name[0] === '.') {
+                    continue;
+                }
+
+                $names[] = $name;
+            }
+        } catch (UnexpectedValueException) {
+            return $this->names[$directory] = false;
+        }
+
+        sort($names, SORT_STRING);
+
+        return $this->names[$directory] = $names;
     }
 
     private function compareReadability(string $file, bool $isReadable): void
@@ -381,17 +406,7 @@ final class SnapshotFileFinder implements FileFinderInterface
         $this->isOutdated = true;
         $this->version = null;
 
-        // No time has to move for this, so the next build would go by the same list again.
+        // No name has to change for this, so the next build would go by the same list again.
         $this->cache->delete($this->cacheKey);
-    }
-
-    private function recordRealPath(string $path): void
-    {
-        $this->realPaths[$path] = realpath($path);
-    }
-
-    private function recordTime(string $path): void
-    {
-        $this->directoryTimes[$path] = $this->modificationTimes->of($path);
     }
 }

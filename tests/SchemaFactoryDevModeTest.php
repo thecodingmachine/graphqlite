@@ -92,22 +92,23 @@ class SchemaFactoryDevModeTest extends TestCase
         rmdir($this->directory);
     }
 
-    public function testServesTheStoredFilesWhileNoDirectoryHasChanged(): void
+    /** The time of the directory is put back, as a filesystem shared with a container may go on reporting the old one. */
+    public function testAddedAndDeletedControllerWithTheDirectoryTimePutBack(): void
     {
         $this->writeQuery('src', 'foo');
+        $time = filemtime($this->directory . '/src');
 
         self::assertSame(['foo'], $this->queries());
 
-        // Only a walk could find this query, as the time of its directory is put back.
-        $time = filemtime($this->directory . '/src');
         $this->writeQuery('src', 'bar');
         touch($this->directory . '/src', $time);
 
-        self::assertSame(['foo'], $this->queries());
-
-        touch($this->directory . '/src', $time + 1);
-
         self::assertSame(['bar', 'foo'], $this->queries());
+
+        unlink($this->directory . '/src/Bar.php');
+        touch($this->directory . '/src', $time);
+
+        self::assertSame(['foo'], $this->queries());
     }
 
     public function testProdModeStoresNoFileList(): void
@@ -264,14 +265,10 @@ class SchemaFactoryDevModeTest extends TestCase
         $this->writeQuery('src', 'foo');
         $this->writeQuery('shared', 'linked');
         symlink($this->directory . '/shared/Linked.php', $this->directory . '/src/Linked.php');
-        $this->letTimePass();
 
         self::assertSame(['foo', 'linked'], $this->queries());
 
         unlink($this->directory . '/shared/Linked.php');
-        self::assertSame(['foo'], $this->queries());
-
-        $this->letTimePass();
         self::assertSame(['foo'], $this->queries());
         self::assertSame(['foo'], $this->queries());
 
@@ -302,7 +299,6 @@ class SchemaFactoryDevModeTest extends TestCase
             }
 
             symlink($this->directory . '/releases/' . $release, $path);
-            $this->letTimePass();
 
             return $this->queriesOfNewProcess();
         };
@@ -376,7 +372,7 @@ class SchemaFactoryDevModeTest extends TestCase
     /** @return list<string> */
     private function storedFileLists(): array
     {
-        return preg_grep('/classFinderFiles/', array_keys($this->arrayAdapter->getValues())) ?: [];
+        return preg_grep('/classFinderDirectories/', array_keys($this->arrayAdapter->getValues())) ?: [];
     }
 
     private function factory(ComposerFinder|null $finder = null): SchemaFactory
