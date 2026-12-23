@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
+use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\Cache\SnapshotClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
@@ -245,6 +246,56 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
         $this->assertCount(4, $this->iterations);
     }
 
+    public function testListsShareModificationTimes(): void
+    {
+        $this->build($this->finder(), ['one', 'two']);
+
+        $mapped = [];
+        $build = static function (SnapshotClassFinderComputedCache $computedCache, ClassFinder $finder, string $key) use (&$mapped): void {
+            $computedCache->compute(
+                $finder,
+                $key,
+                static function (ReflectionClass $class) use (&$mapped): void {
+                    $mapped[] = $class->getShortName();
+                },
+                static fn (array $entries) => $entries,
+            );
+        };
+
+        $computedCache = $this->computedCache();
+        $build($computedCache, $this->finder(), 'one');
+        $this->touch($this->path('Other'));
+
+        // Only a second stat of the file could see the touch.
+        $build($computedCache, $this->finder(), 'two');
+        $this->assertSame([], $mapped);
+
+        $build($this->computedCache(), $this->finder(), 'two');
+        $this->assertSame(['Other'], $mapped);
+    }
+
+    public function testKeepsTheVersionKnownBeforeIteration(): void
+    {
+        $this->build($this->finder(versionOnceIterated: 'v2'));
+
+        // A file added while the finder was iterated may be missing, so the list isn't one of the later version.
+        $this->build($this->finder(version: 'v2'));
+        $this->assertCount(2, $this->iterations);
+
+        $this->build($this->finder(version: 'v2'));
+        $this->assertCount(2, $this->iterations);
+    }
+
+    public function testIgnoresEntriesStoredWithoutAVersion(): void
+    {
+        $entry = ['dependencies' => FilesSnapshot::for([$this->path('Other')]), 'matching' => true, 'data' => 'Old'];
+        $this->cache->set('key.hash.entries', [$this->path('Other') => $entry]);
+
+        $this->assertSame(['Base', 'Child', 'Other'], $this->build($this->finder()));
+        $this->assertSame(['Base', 'Child', 'Other'], $this->mapped);
+        $this->assertArrayNotHasKey('version', $this->cache->get('key.hash.entries'));
+    }
+
     public function testClassesOfChangedFilesAreNotSharedBetweenFinders(): void
     {
         $build = static fn (SnapshotClassFinderComputedCache $computedCache, ClassFinder $finder, string $key) => $computedCache->compute(
@@ -365,6 +416,7 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
         string|null $version = 'v1',
         bool $knowsVersionBeforeIteration = true,
         string|null $directory = null,
+        string|null $versionOnceIterated = null,
     ): VersionedClassFinder
     {
         $classes = [];
@@ -376,11 +428,11 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
             $classes[($directory ?? $this->directory) . '/' . $name . '.php'] = $files[$name] ? $this->namespace . '\\' . $name : null;
         }
 
-        return new class ($classes, $version, $knowsVersionBeforeIteration, $this->iterations) implements VersionedClassFinder {
+        return new class ($classes, $version, $versionOnceIterated ?? $version, $knowsVersionBeforeIteration, $this->iterations) implements VersionedClassFinder {
             /** @var callable(string): bool */
             private mixed $pathFilter;
 
-            /** @var ArrayObject<string, bool> Shared with the filtered clones */
+            /** @var ArrayObject<string, string|null> Shared with the filtered clones */
             private ArrayObject $state;
 
             /**
@@ -389,12 +441,13 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
              */
             public function __construct(
                 private readonly array $classes,
-                private readonly string|null $version,
+                string|null $version,
+                private readonly string|null $versionOnceIterated,
                 bool $knowsVersion,
                 private readonly ArrayObject $iterations,
             ) {
                 $this->pathFilter = static fn () => true;
-                $this->state = new ArrayObject(['knowsVersion' => $knowsVersion]);
+                $this->state = new ArrayObject(['version' => $knowsVersion ? $version : null]);
             }
 
             public function withPathFilter(callable $filter): ClassFinder
@@ -425,7 +478,7 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
                     yield $class => new ReflectionClass($class);
                 }
 
-                $this->state['knowsVersion'] = true;
+                $this->state['version'] = $this->versionOnceIterated;
             }
 
             public function hash(): string
@@ -435,7 +488,7 @@ class SnapshotClassFinderComputedCacheTest extends TestCase
 
             public function filesVersion(): string|null
             {
-                return $this->state['knowsVersion'] ? $this->version : null;
+                return $this->state['version'];
             }
         };
     }

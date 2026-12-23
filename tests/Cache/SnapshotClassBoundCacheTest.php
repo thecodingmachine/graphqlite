@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Cache\SnapshotClassBoundCache;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\FooType;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\Types\NoTypeAnnotation;
@@ -50,6 +51,26 @@ class SnapshotClassBoundCacheTest extends TestCase
             'foo_key_updated',
             $classBoundCache->get($fooReflection, fn () => 'foo_key_updated', 'key', true)
         );
+    }
+
+    public function testSharesModificationTimesWithinABuild(): void
+    {
+        $cache = new Psr16Cache(new ArrayAdapter());
+        $class = new \ReflectionClass(FooType::class);
+        $newCache = static fn (ModificationTimes $times) => new SnapshotClassBoundCache(
+            $cache,
+            static fn (\ReflectionClass $class, bool $withInheritance) => FilesSnapshot::forClass($class, $withInheritance, $times),
+            $times,
+        );
+        $newCache(new ModificationTimes())->get($class, static fn () => 'before', 'key');
+
+        $times = new ModificationTimes();
+        $times->of($class->getFileName());
+        $this->touch($class->getFileName());
+
+        // Only a second stat of the file could see the touch.
+        self::assertSame('before', $newCache($times)->get($class, static fn () => 'after', 'key'));
+        self::assertSame('after', $newCache(new ModificationTimes())->get($class, static fn () => 'after', 'key'));
     }
 
     private function touch(string $fileName): void
