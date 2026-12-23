@@ -213,7 +213,14 @@ class RecursiveTypeMapper implements RecursiveTypeMapperInterface
     {
         $typeName = $this->namingStrategy->getConcreteNameFromInterfaceName($type->name);
         if ($this->typeRegistry->hasType($typeName)) {
-            return $this->typeRegistry->getMutableObjectType($typeName);
+            $registeredType = $this->typeRegistry->getMutableObjectType($typeName);
+            // The type of a class implementing the interface would otherwise read its own fields from itself, endlessly.
+            $className = $this->findClassWithDefaultType($registeredType);
+            if ($className !== null) {
+                throw DuplicateMappingException::createForTypeName($typeName, $type->getMappedClassName() ?? $type->name, $className);
+            }
+
+            return $registeredType;
         }
         $type = new ObjectFromInterfaceType($typeName, $type);
         $type->freeze();

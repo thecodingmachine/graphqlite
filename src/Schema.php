@@ -107,8 +107,14 @@ class Schema extends \GraphQL\Type\Schema
             return $recursiveTypeMapper->getOutputTypes();
         });
 
-        $isRootBuilt = false;
-        $config->setTypeLoader(static function (string $name) use ($query, $mutation, $subscription, $rootTypeMapper, &$isRootBuilt) {
+        // Without a list, webonyx builds every type above to look for replacements of the built-in scalars, the first time
+        // one is used. The type mappers never return a scalar there, so there is nothing to find.
+        if ($config->getScalarOverrides() === null) {
+            $config->setScalarOverrides([]);
+        }
+
+        $isEverythingBuilt = false;
+        $config->setTypeLoader(static function (string $name) use ($query, $mutation, $subscription, $recursiveTypeMapper, $rootTypeMapper, &$isEverythingBuilt) {
             // We need to find a type FROM a GraphQL type name
             if ($name === 'Query') {
                 return $query;
@@ -124,16 +130,17 @@ class Schema extends \GraphQL\Type\Schema
             try {
                 return $rootTypeMapper->mapNameToType($name);
             } catch (TypeNotFoundException $exception) {
-                if ($isRootBuilt) {
+                if ($isEverythingBuilt) {
                     throw $exception;
                 }
             }
 
-            // Unions and generated interfaces have no name to look up until a field that returns them is built.
-            $isRootBuilt = true;
+            // Unions and generated interfaces and objects have no name to look up until something that uses them is built.
+            $isEverythingBuilt = true;
             foreach ([$query, $mutation, $subscription] as $rootType) {
                 $rootType->getFields();
             }
+            $recursiveTypeMapper->getOutputTypes();
 
             return $rootTypeMapper->mapNameToType($name);
         });

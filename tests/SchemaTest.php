@@ -3,9 +3,12 @@
 namespace TheCodingMachine\GraphQLite\Tests;
 
 use GraphQL\GraphQL;
+use GraphQL\Type\Definition\CustomScalarType;
 use GraphQL\Type\Definition\FieldDefinition;
 use GraphQL\Type\Definition\Type;
+use GraphQL\Type\SchemaConfig;
 use TheCodingMachine\GraphQLite\AggregateQueryProvider;
+use TheCodingMachine\GraphQLite\Mappers\RecursiveTypeMapperInterface;
 use TheCodingMachine\GraphQLite\QueryProviderInterface;
 use TheCodingMachine\GraphQLite\Schema;
 
@@ -50,6 +53,26 @@ class SchemaTest extends AbstractQueryProvider
         $this->assertArrayHasKey('dummySubscription', $fields);
         $resolve = $fields['dummySubscription']->resolveFn;
         $this->assertSame('This is a placeholder subscription. Please create a subscription using the "Subscription" attribute.', $resolve());
+    }
+
+    public function testReturningAScalarDoesNotBuildTheOutputTypes(): void
+    {
+        $typeMapper = $this->createMock(RecursiveTypeMapperInterface::class);
+        $typeMapper->expects($this->never())->method('getOutputTypes');
+
+        $schema = new Schema(new AggregateQueryProvider([]), $typeMapper, $this->getTypeResolver(), $this->getRootTypeMapper());
+
+        $this->assertArrayHasKey('data', GraphQL::executeQuery($schema, '{ dummyQuery }')->toArray());
+    }
+
+    public function testKeepsScalarOverridesOfTheConfig(): void
+    {
+        $string = new CustomScalarType(['name' => 'String', 'serialize' => static fn () => 'overridden']);
+        $config = SchemaConfig::create()->setScalarOverrides([$string]);
+
+        $schema = new Schema(new AggregateQueryProvider([]), $this->getTypeMapper(), $this->getTypeResolver(), $this->getRootTypeMapper(), $config);
+
+        $this->assertSame(['data' => ['dummyQuery' => 'overridden']], GraphQL::executeQuery($schema, '{ dummyQuery }')->toArray());
     }
 
     /** A subclass that filters the lists has to be asked for them, even though its parent can find a field by name. */

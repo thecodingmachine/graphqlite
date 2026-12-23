@@ -37,6 +37,11 @@ use TheCodingMachine\GraphQLite\Security\VoidAuthenticationService;
 use TheCodingMachine\GraphQLite\Security\VoidAuthorizationService;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateQueriesInTwoControllers\TestControllerWithDuplicateQuery1;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateQueriesInTwoControllers\TestControllerWithDuplicateQuery2;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateTypeNames\Item1;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateTypeNames\Item2;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateTypeNames\Shape;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateTypeNames\ShapeController;
+use TheCodingMachine\GraphQLite\Tests\Fixtures\DuplicateTypeNames\ShapeImpl;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\LazyRootFields\HiddenController;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\LazyRootFields\OtherController;
 use TheCodingMachine\GraphQLite\Tests\Fixtures\LazyRootFields\PlainController;
@@ -273,6 +278,33 @@ class LazyRootFieldsTest extends TestCase
         );
     }
 
+    public function testDuplicateTypeNameIsReportedWhenEveryTypeIsBuilt(): void
+    {
+        $classes = [PlainController::class, Item1::class, Item2::class];
+
+        $this->assertSame(['data' => ['plain' => 'plain']], $this->execute($this->factory($classes)->createSchema(), '{ plain }'));
+
+        $listTypes = fn () => $this->execute($this->factory($classes)->createSchema(), '{ __schema { types { name } } }');
+        $assertValid = fn () => $this->factory($classes)->createSchema()->assertValid();
+        foreach ([$listTypes, $assertValid] as $buildEveryType) {
+            try {
+                $buildEveryType();
+                $this->fail('The duplicate was not reported');
+            } catch (DuplicateMappingException $e) {
+                $this->assertSame("The type 'Item' is created by 2 different classes: '" . Item1::class . "' and '" . Item2::class . "'", $e->getMessage());
+            }
+        }
+    }
+
+    public function testTypeNamedLikeTheGeneratedTypeOfItsInterfaceIsReported(): void
+    {
+        $schema = $this->factory([ShapeController::class, Shape::class, ShapeImpl::class])->createSchema();
+
+        $this->expectException(DuplicateMappingException::class);
+        $this->expectExceptionMessage("The type 'ShapeImpl' is created by 2 different classes: '" . Shape::class . "' and '" . ShapeImpl::class . "'");
+        $this->execute($schema, '{ shape { name } }');
+    }
+
     /** Some types are registered by the field that returns them, so they can't be looked up by name before. */
     public function testFindsTypesThatOnlyExistOnceAnotherFieldIsBuilt(): void
     {
@@ -289,6 +321,11 @@ class LazyRootFieldsTest extends TestCase
         $this->assertSame(
             ['data' => ['__type' => ['kind' => 'INTERFACE']]],
             $this->execute($schema('AnnotatedInterfaces'), '{ __type(name: "ClassAInterface") { kind } }'),
+        );
+        // Not returned by any root field.
+        $this->assertSame(
+            ['data' => ['__type' => ['kind' => 'OBJECT']]],
+            $this->execute($schema('AnnotatedInterfaces'), '{ __type(name: "BarImpl") { kind } }'),
         );
         $this->assertSame(
             ['data' => ['getProduct' => ['name' => 'Special box']]],
