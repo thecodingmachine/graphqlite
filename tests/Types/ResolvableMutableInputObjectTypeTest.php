@@ -104,13 +104,13 @@ class ResolvableMutableInputObjectTypeTest extends AbstractQueryProvider
         );
 
         $obj = $inputType->resolve(new stdClass(), [
-            'date' => '2018-12-25',
+            'date' => new DateTimeImmutable('2018-12-25'),
             'stringList' =>
             [
                 'foo',
                 'bar',
             ],
-            'dateList' => ['2018-12-25'],
+            'dateList' => [new DateTimeImmutable('2018-12-25')],
         ], null, $this->createMock(ResolveInfo::class));
         $this->assertInstanceOf(TestObject2::class, $obj);
         $this->assertSame('2018-12-25-foo-bar-1', $obj->getTest2());
@@ -146,13 +146,13 @@ class ResolvableMutableInputObjectTypeTest extends AbstractQueryProvider
 
         $this->expectException(GraphQLAggregateException::class);
         $obj = $inputType->resolve(new stdClass(), [
-            'date' => '2018-12-25',
+            'date' => new DateTimeImmutable('2018-12-25'),
             'stringList' =>
             [
                 'foo',
                 'bar',
             ],
-            'dateList' => ['2018-12-25'],
+            'dateList' => [new DateTimeImmutable('2018-12-25')],
         ], null, $this->createMock(ResolveInfo::class));
     }
 
@@ -195,13 +195,13 @@ class ResolvableMutableInputObjectTypeTest extends AbstractQueryProvider
 
         $this->expectException(GraphQLAggregateException::class);
         $obj = $inputType->resolve(new stdClass(), [
-            'date' => '2018-12-25',
+            'date' => new DateTimeImmutable('2018-12-25'),
             'stringList' =>
             [
                 'foo',
                 'bar',
             ],
-            'dateList' => ['2018-12-25'],
+            'dateList' => [new DateTimeImmutable('2018-12-25')],
         ], null, $this->createMock(ResolveInfo::class));
     }
 }

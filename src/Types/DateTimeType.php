@@ -6,11 +6,16 @@ namespace TheCodingMachine\GraphQLite\Types;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use GraphQL\Error\Error;
 use GraphQL\Error\InvariantViolation;
+use GraphQL\Language\AST\Node;
 use GraphQL\Language\AST\StringValueNode;
+use GraphQL\Language\Printer;
 use GraphQL\Type\Definition\ScalarType;
 use GraphQL\Utils\Utils;
-use TheCodingMachine\GraphQLite\GraphQLRuntimeException;
+use Throwable;
+
+use function is_string;
 
 class DateTimeType extends ScalarType
 {
@@ -28,6 +33,7 @@ class DateTimeType extends ScalarType
         return $value->format(DateTimeInterface::ATOM);
     }
 
+    /** @throws Error */
     public function parseValue(mixed $value): DateTimeImmutable|null
     {
         if ($value === null) {
@@ -38,26 +44,34 @@ class DateTimeType extends ScalarType
             return $value;
         }
 
-        return new DateTimeImmutable($value);
+        if (! is_string($value)) {
+            throw new Error('DateTime cannot represent a non-string value: ' . Utils::printSafe($value));
+        }
+
+        return $this->parseString($value);
     }
 
     /**
-     * Parses an externally provided literal value (hardcoded in GraphQL query) to use as an input
-     *
-     * In the case of an invalid node or value this method must throw an Exception
-     *
-     * @param mixed $valueNode
      * @param array<string, mixed>|null $variables
      *
-     * @phpcsSuppress SlevomatCodingStandard.TypeHints.ParameterTypeHint
+     * @throws Error
      */
-    public function parseLiteral($valueNode, array|null $variables = null): string
+    public function parseLiteral(Node $valueNode, array|null $variables = null): DateTimeImmutable
     {
-        if ($valueNode instanceof StringValueNode) {
-            return $valueNode->value;
+        if (! $valueNode instanceof StringValueNode) {
+            throw new Error('DateTime cannot represent a non-string value: ' . Printer::doPrint($valueNode), $valueNode);
         }
 
-        // Intentionally without message, as all information already in wrapped Exception
-        throw new GraphQLRuntimeException();
+        return $this->parseString($valueNode->value, $valueNode);
+    }
+
+    /** @throws Error */
+    private function parseString(string $value, Node|null $valueNode = null): DateTimeImmutable
+    {
+        try {
+            return new DateTimeImmutable($value);
+        } catch (Throwable) {
+            throw new Error('DateTime cannot represent ' . Utils::printSafe($value), $valueNode);
+        }
     }
 }

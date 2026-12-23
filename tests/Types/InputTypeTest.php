@@ -3,6 +3,7 @@
 namespace TheCodingMachine\GraphQLite\Tests\Types;
 
 use DateTime;
+use DateTimeImmutable;
 use GraphQL\Type\Definition\IntType;
 use GraphQL\Type\Definition\NonNull;
 use GraphQL\Type\Definition\ResolveInfo;
@@ -157,7 +158,7 @@ class InputTypeTest extends AbstractQueryProvider
         $input->freeze();
         $fields = $input->getFields();
 
-        $date = "2022-05-02T04:42:30Z";
+        $date = new DateTimeImmutable("2022-05-02T04:42:30Z");
 
         $args = [
             'date' => $date,
@@ -187,7 +188,7 @@ class InputTypeTest extends AbstractQueryProvider
         $input->freeze();
         $fields = $input->getFields();
 
-        $date = "2022-05-02T04:42:30Z";
+        $date = new DateTimeImmutable("2022-05-02T04:42:30Z");
 
         $args = [
             'date' => $date,
