@@ -21,6 +21,8 @@ use TheCodingMachine\GraphQLite\Containers\BasicAutoWiringContainer;
 use TheCodingMachine\GraphQLite\Containers\EmptyContainer;
 use TheCodingMachine\GraphQLite\Schema;
 use TheCodingMachine\GraphQLite\SchemaFactory;
+use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
+use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
 use TheCodingMachine\GraphQLite\Types\ID;
 
 use function array_filter;
@@ -52,6 +54,10 @@ use function uniqid;
 #[CoversClass(SchemaFactory::class)]
 class SchemaFactoryDevModeTest extends TestCase
 {
+    use ForgetsRegisteredLoaders;
+
+    use ForgetsRegisteredLoaders;
+
     private string $directory;
     private string $namespace;
     private ArrayAdapter $arrayAdapter;
@@ -220,6 +226,31 @@ class SchemaFactoryDevModeTest extends TestCase
 
         self::assertSame(['foo'], $this->queries($finder));
         self::assertSame(['foo'], $this->queries($finder));
+    }
+
+    /** PHP numbers anonymous classes in the order it compiles them, which differs from one request to the next. */
+    public function testFinderWithAnAnonymousFilter(): void
+    {
+        $this->writeQuery('src', 'foo');
+        file_put_contents($this->directory . '/filters.php', <<<'PHP'
+            <?php
+            return [
+                new class { public function __invoke(): bool { return true; } },
+                new class { public function __invoke(): bool { return false; } },
+            ];
+            PHP);
+        $filters = require $this->directory . '/filters.php';
+        $sameFilters = require $this->directory . '/filters.php';
+        self::assertNotSame($filters[0]::class, $sameFilters[0]::class);
+
+        $finder = fn (callable $filter) => (new ComposerFinder($this->loader))->filter($filter);
+
+        self::assertSame(['foo'], $this->queries($finder($filters[0])));
+        self::assertSame(['foo'], $this->queries($finder($sameFilters[0])));
+        self::assertCount(1, $this->storedFileLists());
+
+        self::assertNotContains('foo', $this->queries($finder($filters[1])));
+        self::assertCount(2, $this->storedFileLists());
     }
 
     public function testTargetOfLinkedFileGoesAndComesBack(): void

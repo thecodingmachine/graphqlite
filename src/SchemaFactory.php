@@ -90,7 +90,9 @@ use function assert;
 use function implode;
 use function is_object;
 use function md5;
+use function preg_replace;
 use function serialize;
+use function str_contains;
 use function substr;
 use function trigger_error;
 
@@ -691,7 +693,8 @@ class SchemaFactory
 
     /**
      * What tells two finders apart that search the same namespaces, such as their directories. The finder has no
-     * getters for it. An object, such as a filter, is only known by its class.
+     * getters for it. An object, such as a filter, is only known by its class, and an anonymous class by its file and
+     * line.
      *
      * @return array<string, mixed>
      */
@@ -700,7 +703,14 @@ class SchemaFactory
         $settings = (array) $finder;
 
         array_walk_recursive($settings, static function (mixed &$setting): void {
-            $setting = is_object($setting) ? $setting::class : $setting;
+            if (! is_object($setting)) {
+                return;
+            }
+
+            // The name of an anonymous class ends in a counter, which depends on what PHP compiled before it.
+            $setting = str_contains($setting::class, '@anonymous') ?
+                preg_replace('/\$[0-9a-f]+$/D', '', $setting::class) :
+                $setting::class;
         });
 
         return $settings;
