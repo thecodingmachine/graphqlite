@@ -1,0 +1,341 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TheCodingMachine\GraphQLite\Tests;
+
+use Composer\Autoload\ClassLoader;
+use DateTimeImmutable;
+use FilesystemIterator;
+use Kcs\ClassFinder\Finder\ComposerFinder;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use ReflectionProperty;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Psr16Cache;
+use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Containers\BasicAutoWiringContainer;
+use TheCodingMachine\GraphQLite\Containers\EmptyContainer;
+use TheCodingMachine\GraphQLite\Schema;
+use TheCodingMachine\GraphQLite\SchemaFactory;
+use TheCodingMachine\GraphQLite\Types\ID;
+
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function array_walk_recursive;
+use function clearstatcache;
+use function count;
+use function implode;
+use function is_dir;
+use function preg_grep;
+use function Safe\file_put_contents;
+use function Safe\filemtime;
+use function Safe\mkdir;
+use function Safe\realpath;
+use function Safe\rmdir;
+use function Safe\symlink;
+use function Safe\touch;
+use function Safe\unlink;
+use function sort;
+use function sprintf;
+use function sys_get_temp_dir;
+use function time;
+use function ucfirst;
+use function uniqid;
+
+/** Builds a schema again and again from the same cache, the way the requests of a development server do. */
+#[CoversClass(SchemaFactory::class)]
+class SchemaFactoryDevModeTest extends TestCase
+{
+    private string $directory;
+    private string $namespace;
+    private ArrayAdapter $arrayAdapter;
+    private Psr16Cache $cache;
+    private ClassLoader $loader;
+
+    protected function setUp(): void
+    {
+        $this->directory = realpath(sys_get_temp_dir()) . '/' . uniqid('graphqlite', true);
+        $this->arrayAdapter = new ArrayAdapter();
+        $this->cache = new Psr16Cache($this->arrayAdapter);
+
+        // Each test declares its own classes, as PHP can't declare one twice.
+        $this->namespace = uniqid('SchemaFactoryDevMode');
+        $this->loader = $this->newLoader($this->directory . '/vendor');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->loader->unregister();
+
+        foreach ($this->paths() as $path => $file) {
+            $file->isDir() && ! $file->isLink() ? rmdir($path) : unlink($path);
+        }
+
+        rmdir($this->directory);
+    }
+
+    public function testServesTheStoredFilesWhileNoDirectoryHasChanged(): void
+    {
+        $this->writeQuery('src', 'foo');
+
+        self::assertSame(['foo'], $this->queries());
+
+        // Only a walk could find this query, as the time of its directory is put back.
+        $time = filemtime($this->directory . '/src');
+        $this->writeQuery('src', 'bar');
+        touch($this->directory . '/src', $time);
+
+        self::assertSame(['foo'], $this->queries());
+
+        touch($this->directory . '/src', $time + 1);
+
+        self::assertSame(['bar', 'foo'], $this->queries());
+    }
+
+    public function testProdModeStoresNoFileList(): void
+    {
+        $this->writeQuery('src', 'foo');
+
+        $this->factory()->prodMode()->createSchema()->assertValid();
+        self::assertSame([], $this->storedFileLists());
+
+        $this->factory()->createSchema()->assertValid();
+        self::assertCount(1, $this->storedFileLists());
+    }
+
+    public function testEditBetweenTwoBuildsOfOneProcess(): void
+    {
+        $this->writeItemQuery(ID::class);
+        self::assertSame('[ID!]!', $this->itemsType($this->factory()->createSchema()));
+
+        // The class is loaded for good, but the import its docblock relies on is read from the file.
+        $this->writeItemQuery(DateTimeImmutable::class);
+        self::assertSame('[DateTime!]!', $this->itemsType($this->factory()->createSchema()));
+    }
+
+    public function testFileEditedDuringABuildIsSeenAsChangedByTheNextOne(): void
+    {
+        $this->writeItemQuery(ID::class);
+        $file = $this->directory . '/src/Items.php';
+        $time = filemtime($file);
+
+        // The first list is computed here, the others and the docblock once the schema is used.
+        $schema = $this->factory()->createSchema();
+        touch($file, $time + 1);
+        clearstatcache();
+        $this->itemsType($schema);
+
+        $times = [];
+        $dependencies = new ReflectionProperty(FilesSnapshot::class, 'dependencies');
+
+        foreach (array_keys($this->arrayAdapter->getValues()) as $key) {
+            $value = [$this->arrayAdapter->getItem($key)->get()];
+            array_walk_recursive($value, static function (mixed $snapshot, int|string $name) use (&$times, $dependencies, $file): void {
+                $recorded = $snapshot instanceof FilesSnapshot ? $dependencies->getValue($snapshot) : [];
+
+                if (isset($recorded[$file])) {
+                    $times[$name][] = $recorded[$file];
+                }
+            });
+        }
+
+        // One for each of the lists, and one for each class bound value.
+        self::assertGreaterThan(1, count($times['dependencies']));
+        self::assertSame([$time], array_values(array_unique($times['dependencies'])));
+        self::assertSame([$time], array_values(array_unique($times['snapshot'])));
+    }
+
+    /** @param bool $isGiven Whether the finder is given the loader, or picks it among the autoload functions */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testLoaderWithoutVendorDirectory(bool $isGiven): void
+    {
+        $this->loader->unregister();
+        $this->loader = $this->newLoader(null);
+        $newFinder = fn () => new ComposerFinder($isGiven ? $this->loader : null);
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('other', 'bar', 'Other');
+        $this->writeQuery('mapped', 'baz', 'Mapped');
+
+        self::assertSame(['foo'], $this->queries($newFinder()));
+        self::assertSame(['foo'], $this->queries($newFinder()));
+
+        $this->loader->addPsr4($this->namespace . '\\Other\\', $this->directory . '/other');
+        self::assertSame(['bar', 'foo'], $this->queries($newFinder()));
+
+        $this->loader->addClassMap([$this->namespace . '\\Mapped\\Baz' => $this->directory . '/mapped/Baz.php']);
+        self::assertSame(['bar', 'baz', 'foo'], $this->queries($newFinder()));
+    }
+
+    public function testFindersOfDifferentDirectoriesShareACache(): void
+    {
+        $this->loader->addPsr4($this->namespace . '\\Other\\', $this->directory . '/other');
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('other', 'bar', 'Other');
+
+        $source = $this->directory . '/src';
+        $other = $this->directory . '/other';
+        $in = fn (string ...$directories) => (new ComposerFinder($this->loader))->in($directories);
+
+        // Twice, as the second time each has its own entries to go by.
+        for ($i = 0; $i < 2; $i++) {
+            self::assertSame(['foo'], $this->queries($in($source)));
+            self::assertSame(['bar'], $this->queries($in($other)));
+            self::assertSame(['bar', 'foo'], $this->queries($in($source, $other)));
+            self::assertSame(['bar', 'foo'], $this->queries());
+        }
+    }
+
+    public function testFinderWithoutDirectoriesIsBuiltFirst(): void
+    {
+        $this->loader->addPsr4($this->namespace . '\\Other\\', $this->directory . '/other');
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('other', 'bar', 'Other');
+
+        self::assertSame(['bar', 'foo'], $this->queries());
+        self::assertSame(['foo'], $this->queries((new ComposerFinder($this->loader))->in($this->directory . '/src')));
+        self::assertSame(['bar', 'foo'], $this->queries());
+    }
+
+    public function testFinderStartsToSkipBogonFiles(): void
+    {
+        $this->loader->addPsr4($this->namespace . '\\Bogon\\', $this->directory . '/guzzlehttp/guzzle/src');
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('guzzlehttp/guzzle/src', 'functions', 'Bogon', 'functions');
+
+        self::assertSame(['foo', 'functions'], $this->queries());
+        self::assertSame(['foo'], $this->queries((new ComposerFinder($this->loader))->skipBogonFiles()));
+    }
+
+    public function testFinderWithAFilterThatCannotBeSerialized(): void
+    {
+        $this->writeQuery('src', 'foo');
+        $finder = (new ComposerFinder($this->loader))->filter(static fn () => true);
+
+        self::assertSame(['foo'], $this->queries($finder));
+        self::assertSame(['foo'], $this->queries($finder));
+    }
+
+    public function testTargetOfLinkedFileGoesAndComesBack(): void
+    {
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('shared', 'linked');
+        symlink($this->directory . '/shared/Linked.php', $this->directory . '/src/Linked.php');
+        $this->letTimePass();
+
+        self::assertSame(['foo', 'linked'], $this->queries());
+
+        unlink($this->directory . '/shared/Linked.php');
+        self::assertSame(['foo'], $this->queries());
+
+        $this->letTimePass();
+        self::assertSame(['foo'], $this->queries());
+        self::assertSame(['foo'], $this->queries());
+
+        $this->writeQuery('shared', 'linked');
+        self::assertSame(['foo', 'linked'], $this->queries());
+        self::assertSame(['foo', 'linked'], $this->queries());
+    }
+
+    /** @return list<string> */
+    private function queries(ComposerFinder|null $finder = null): array
+    {
+        $names = $this->factory($finder)->createSchema()->getQueryType()?->getFieldNames() ?? [];
+        sort($names);
+
+        return $names;
+    }
+
+    private function itemsType(Schema $schema): string
+    {
+        return (string) $schema->getQueryType()?->getField('items')->getType();
+    }
+
+    /** @return list<string> */
+    private function storedFileLists(): array
+    {
+        return preg_grep('/classFinderFiles/', array_keys($this->arrayAdapter->getValues())) ?: [];
+    }
+
+    private function factory(ComposerFinder|null $finder = null): SchemaFactory
+    {
+        return (new SchemaFactory($this->cache, new BasicAutoWiringContainer(new EmptyContainer())))
+            ->setFinder($finder ?? new ComposerFinder($this->loader))
+            ->addNamespace($this->namespace);
+    }
+
+    private function newLoader(string|null $vendorDirectory): ClassLoader
+    {
+        $loader = new ClassLoader($vendorDirectory);
+        $loader->addPsr4($this->namespace . '\\', $this->directory . '/src');
+        $loader->register(true);
+
+        return $loader;
+    }
+
+    /** Writes a class with one query, which is declared in the given namespace under the one of the test. */
+    private function writeQuery(string $directory, string $query, string $namespace = '', string|null $class = null): void
+    {
+        $this->write($directory, $class ?? ucfirst($query), sprintf(
+            '#[\TheCodingMachine\GraphQLite\Annotations\Query] public function %s(): string { return ""; }',
+            $query,
+        ), implode('\\', array_filter([$this->namespace, $namespace])));
+    }
+
+    /** Writes a class with a query whose type comes from an import. */
+    private function writeItemQuery(string $import): void
+    {
+        $this->write('src', 'Items', <<<'PHP'
+            /** @return Item[] */
+            #[\TheCodingMachine\GraphQLite\Annotations\Query]
+            public function items(): array { return []; }
+            PHP, $this->namespace, sprintf('use %s as Item;', $import));
+    }
+
+    private function write(string $directory, string $class, string $code, string $namespace, string $imports = ''): void
+    {
+        if (! is_dir($this->directory . '/' . $directory)) {
+            mkdir($this->directory . '/' . $directory, recursive: true);
+        }
+
+        file_put_contents(
+            $this->directory . '/' . $directory . '/' . $class . '.php',
+            sprintf("<?php\nnamespace %s;\n%s\nclass %s {\n%s\n}\n", $namespace, $imports, $class, $code),
+        );
+        $this->letTimePass();
+    }
+
+    /** Moves the times of what was just written to an earlier second, a new one each time, and leaves the others alone. */
+    private function letTimePass(): void
+    {
+        static $secondsPassed = 0;
+
+        clearstatcache();
+        $time = time() - 100_000 + $secondsPassed++;
+
+        foreach ($this->paths() as $path => $file) {
+            if ($file->isLink() || $file->getMTime() < time() - 10_000) {
+                continue;
+            }
+
+            touch($path, $time);
+        }
+
+        clearstatcache();
+    }
+
+    /** @return RecursiveIteratorIterator<RecursiveDirectoryIterator> */
+    private function paths(): RecursiveIteratorIterator
+    {
+        return new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->directory, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+    }
+}

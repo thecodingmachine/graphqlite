@@ -2,6 +2,7 @@
 
 namespace TheCodingMachine\GraphQLite\Tests\Discovery;
 
+use Composer\Autoload\ClassLoader;
 use Kcs\ClassFinder\Finder\ComposerFinder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -65,10 +66,11 @@ class KcsClassFinderTest extends TestCase
     {
         $cache = new Psr16Cache(new ArrayAdapter());
         $newFinder = static function () use ($cache): KcsClassFinder {
-            $fileFinder = new SnapshotFileFinder($cache, 'hash', new ModificationTimes());
+            $loader = array_values(ClassLoader::getRegisteredLoaders())[0];
+            $fileFinder = new SnapshotFileFinder($cache, 'hash', new ModificationTimes(), $loader);
 
             return new KcsClassFinder(
-                (new ComposerFinder())->withFileFinder($fileFinder)->inNamespace('TheCodingMachine\GraphQLite\Tests\Fixtures\Types'),
+                (new ComposerFinder($loader))->withFileFinder($fileFinder)->inNamespace('TheCodingMachine\GraphQLite\Tests\Fixtures\Types'),
                 'hash',
                 $fileFinder,
             );

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite;
 
+use Composer\Autoload\ClassLoader;
 use Composer\InstalledVersions;
 use GraphQL\Type\SchemaConfig;
 use Kcs\ClassFinder\FileFinder\CachedFileFinder;
@@ -13,6 +14,7 @@ use Kcs\ClassFinder\Finder\FinderInterface;
 use Psr\Container\ContainerInterface;
 use Psr\SimpleCache\CacheInterface;
 use ReflectionClass;
+use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\Psr16Adapter;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
@@ -83,8 +85,12 @@ use TheCodingMachine\GraphQLite\Utils\FieldAccessorPrefixes;
 use TheCodingMachine\GraphQLite\Utils\NamespacedCache;
 
 use function array_reverse;
+use function array_walk_recursive;
+use function assert;
 use function implode;
+use function is_object;
 use function md5;
+use function serialize;
 use function substr;
 use function trigger_error;
 
@@ -661,19 +667,42 @@ class SchemaFactory
         $hash = md5(implode(',', $this->namespaces));
         $snapshotFileFinder = null;
 
+        foreach ($this->namespaces as $namespace) {
+            $finder = $finder->inNamespace($namespace);
+        }
+
         // Because this finder may be iterated more than once, we need to make
         // sure that the filesystem is only hit once in the lifetime of the application,
         // as that may be expensive for larger projects or non-native filesystems.
         // In dev mode the list is also kept between requests, for as long as no directory has changed.
         if ($finder instanceof ComposerFinder) {
-            $snapshotFileFinder = $this->devMode ? new SnapshotFileFinder($this->cache, $hash, $modificationTimes) : null;
+            if ($this->devMode) {
+                $hash = md5(serialize(self::finderSettings($finder)));
+                $loader = (new ReflectionProperty($finder, 'loader'))->getValue($finder);
+                assert($loader instanceof ClassLoader);
+                $snapshotFileFinder = new SnapshotFileFinder($this->cache, $hash, $modificationTimes, $loader);
+            }
+
             $finder = $finder->withFileFinder($snapshotFileFinder ?? new CachedFileFinder(new DefaultFileFinder(), new ArrayAdapter()));
         }
 
-        foreach ($this->namespaces as $namespace) {
-            $finder = $finder->inNamespace($namespace);
-        }
-
         return new KcsClassFinder($finder, $hash, $snapshotFileFinder);
+    }
+
+    /**
+     * What tells two finders apart that search the same namespaces, such as their directories. The finder has no
+     * getters for it. An object, such as a filter, is only known by its class.
+     *
+     * @return array<string, mixed>
+     */
+    private static function finderSettings(ComposerFinder $finder): array
+    {
+        $settings = (array) $finder;
+
+        array_walk_recursive($settings, static function (mixed &$setting): void {
+            $setting = is_object($setting) ? $setting::class : $setting;
+        });
+
+        return $settings;
     }
 }

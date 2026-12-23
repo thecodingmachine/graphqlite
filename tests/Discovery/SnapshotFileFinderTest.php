@@ -9,6 +9,7 @@ use FilesystemIterator;
 use Kcs\ClassFinder\FileFinder\DefaultFileFinder;
 use Kcs\ClassFinder\Finder\ComposerFinder;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -23,7 +24,12 @@ use function array_diff;
 use function array_keys;
 use function array_map;
 use function clearstatcache;
+use function escapeshellarg;
+use function exec;
+use function implode;
+use function is_readable;
 use function iterator_to_array;
+use function Safe\chmod;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
 use function Safe\mkdir;
@@ -81,7 +87,7 @@ class SnapshotFileFinderTest extends TestCase
     public function testFindsTheSameFilesAsTheDefaultFinder(): void
     {
         $pattern = $this->directory . '/src/*';
-        $finder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes());
+        $finder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes(), $this->loader);
 
         self::assertSame(
             array_keys(iterator_to_array((new DefaultFileFinder())->search($pattern))),
@@ -189,6 +195,103 @@ class SnapshotFileFinderTest extends TestCase
         );
     }
 
+    public function testTargetOfLinkedFileGoesAndComesBack(): void
+    {
+        file_put_contents($this->directory . '/linked/Target.php', '<?php');
+        symlink($this->directory . '/linked/Target.php', $this->directory . '/src/Types/LinkedFile.php');
+        rename($this->directory . '/src/Link', $this->directory . '/unused');
+        $this->letTimePass();
+
+        $this->assertChange(
+            fn () => unlink($this->directory . '/linked/Target.php'),
+            removed: ['/src/Types/LinkedFile.php'],
+        );
+        $this->assertChange(
+            fn () => file_put_contents($this->directory . '/linked/Target.php', '<?php'),
+            added: ['/src/Types/LinkedFile.php'],
+        );
+    }
+
+    /** The searched directory, or one inside it, is reached through a link that is pointed at another directory. */
+    #[TestWith(['/src/Types/Release'])]
+    #[TestWith(['/src'])]
+    public function testLinkLedToAnotherDirectoryWithTheSameTimes(string $link): void
+    {
+        foreach (['One', 'Two'] as $name) {
+            mkdir($this->directory . '/releases/' . $name, recursive: true);
+            file_put_contents($this->directory . '/releases/' . $name . '/' . $name . '.php', '<?php');
+        }
+
+        if ($link === '/src') {
+            rename($this->directory . '/src', $this->directory . '/unused');
+        }
+
+        symlink($this->directory . '/releases/One', $this->directory . '/current');
+        symlink($this->directory . '/current', $this->directory . $link);
+        $this->letTimePass();
+
+        $this->assertChange(
+            // Another process does it, as PHP forgets where a link leads when it deletes one itself.
+            fn () => $this->execute('ln', '-sfn', $this->directory . '/releases/Two', $this->directory . '/current'),
+            added: [$link . '/Two.php'],
+            removed: [$link . '/One.php'],
+        );
+    }
+
+    public function testUnreadableFileBecomesReadable(): void
+    {
+        $file = $this->directory . '/src/Types/A.php';
+        chmod($file, 0);
+        clearstatcache();
+
+        if (is_readable($file)) {
+            self::markTestSkipped('This user can read any file.');
+        }
+
+        [$version, $files] = $this->request();
+
+        self::assertNull($version);
+        self::assertNotContains('/src/Types/A.php', $files);
+        self::assertNull($this->finder()->filesVersion());
+
+        chmod($file, 0644);
+
+        [$version, $files] = $this->request();
+
+        self::assertNotNull($version);
+        self::assertContains('/src/Types/A.php', $files);
+    }
+
+    public function testUnreadableFileThatIsNotPhp(): void
+    {
+        file_put_contents($this->directory . '/src/Types/secret.txt', '');
+        chmod($this->directory . '/src/Types/secret.txt', 0);
+        $this->letTimePass();
+
+        self::assertNotNull($this->request()[0]);
+    }
+
+    public function testLoaderWithoutVendorDirectory(): void
+    {
+        $this->loader->unregister();
+        $this->loader = new ClassLoader();
+        $this->loader->addPsr4('SnapshotFileFinderTest\\', $this->directory . '/src');
+        mkdir($this->directory . '/other');
+        file_put_contents($this->directory . '/other/C.php', '<?php');
+        file_put_contents($this->directory . '/other/D.php', '<?php');
+        $this->letTimePass();
+
+        $this->assertChange(
+            fn () => $this->loader->addPsr4('SnapshotFileFinderTest\\Other\\', $this->directory . '/other'),
+            added: ['/other/C.php', '/other/D.php'],
+        );
+
+        [$version] = $this->request();
+        $this->loader->addClassMap(['SnapshotFileFinderTest\\Mapped' => $this->directory . '/other/C.php']);
+
+        self::assertNotSame($version, $this->finder()->filesVersion());
+    }
+
     public function testAutoloadMapTouched(): void
     {
         $this->assertChange(fn () => touch($this->directory . '/vendor/composer/autoload_psr4.php'));
@@ -243,6 +346,23 @@ class SnapshotFileFinderTest extends TestCase
 
         self::assertNotNull($this->request()[0]);
         self::assertNotNull($this->finder()->filesVersion());
+    }
+
+    /** The clock of a mounted filesystem may run behind, and some filesystems only keep even seconds. */
+    #[TestWith([0])]
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function testDirectoryChangedJustBeforeTheWalk(int $secondsBefore): void
+    {
+        do {
+            $this->cache->clear();
+            $time = time();
+            touch($this->directory . '/src/Types', $time - $secondsBefore);
+            [$version] = $this->request();
+        } while ($time !== time());
+
+        self::assertNull($version);
+        self::assertNull($this->finder()->filesVersion());
     }
 
     public function testAutoloadMapWrittenInTheSecondOfTheWalk(): void
@@ -331,7 +451,7 @@ class SnapshotFileFinderTest extends TestCase
 
     private function finder(): KcsClassFinder
     {
-        $fileFinder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes());
+        $fileFinder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes(), $this->loader);
 
         return new KcsClassFinder(
             (new ComposerFinder($this->loader))->withFileFinder($fileFinder)->inNamespace('SnapshotFileFinderTest'),
@@ -360,6 +480,13 @@ class SnapshotFileFinderTest extends TestCase
         sort($files);
 
         return $files;
+    }
+
+    private function execute(string ...$command): void
+    {
+        exec(implode(' ', array_map(escapeshellarg(...), $command)), $output, $exitCode);
+
+        self::assertSame(0, $exitCode);
     }
 
     /** Moves the times of what was just written out of the current second, to a new one, and leaves the others alone. */
