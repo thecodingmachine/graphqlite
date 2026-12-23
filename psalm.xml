@@ -28,17 +28,16 @@
                 <file name="src/AggregateQueryProvider.php"/>
             </errorLevel>
         </NoValue>
-        <!-- Applications extend it to filter the root fields. -->
+        <!-- Applications extend it to filter the root fields. Elsewhere the issue stays a note, as for the next one. -->
         <ClassMustBeFinal errorLevel="info">
             <errorLevel type="suppress">
-                <referencedClass name="TheCodingMachine\GraphQLite\AggregateQueryProvider"/>
+                <file name="src/AggregateQueryProvider.php"/>
             </errorLevel>
         </ClassMustBeFinal>
-        <!-- Private properties of webonyx's ObjectType, which it sets on first use. The other issues of these two types stay notes. -->
+        <!-- It inherits private properties of webonyx's ObjectType, which webonyx sets on first use. -->
         <PropertyNotSetInConstructor errorLevel="info">
             <errorLevel type="suppress">
-                <referencedProperty name="TheCodingMachine\GraphQLite\Types\RootObjectType::$fields"/>
-                <referencedProperty name="TheCodingMachine\GraphQLite\Types\RootObjectType::$interfaces"/>
+                <file name="src/Types/RootObjectType.php"/>
             </errorLevel>
         </PropertyNotSetInConstructor>
     </issueHandlers>
