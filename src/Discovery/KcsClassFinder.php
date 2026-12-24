@@ -8,7 +8,7 @@ use Kcs\ClassFinder\Finder\FinderInterface;
 use ReflectionClass;
 use Traversable;
 
-class KcsClassFinder implements VersionedClassFinder
+final class KcsClassFinder implements VersionedClassFinder
 {
     public function __construct(
         private FinderInterface $finder,
