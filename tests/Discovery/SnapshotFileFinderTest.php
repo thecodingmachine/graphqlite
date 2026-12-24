@@ -35,6 +35,7 @@ use function exec;
 use function file_exists;
 use function implode;
 use function is_dir;
+use function is_executable;
 use function is_readable;
 use function iterator_to_array;
 use function preg_grep;
@@ -456,6 +457,51 @@ class SnapshotFileFinderTest extends TestCase
 
         $this->assertFailsOn('/src/Types/Later', fn () => $this->finder()->filesVersion());
         $this->assertFailsOn('/src/Types/Later', fn () => $this->request());
+    }
+
+    #[TestWith(['Empty'])]
+    #[TestWith(['With.Dot'])]
+    public function testUnreadableDirectoryInsideOneThatCanOnlyBeListed(string $name): void
+    {
+        $directory = $this->directory . '/src/Types';
+        rename($directory . '/Empty', $directory . '/' . $name);
+        $before = $this->request();
+        $this->makeListable($directory);
+
+        try {
+            iterator_to_array((new DefaultFileFinder())->search($this->directory . '/src/*'));
+            self::markTestSkipped('PHP takes the directory for a file on this system.');
+        } catch (UnexpectedValueException) {
+        }
+
+        $this->assertFailsOn('/src/Types/' . $name, fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn('/src/Types/' . $name, fn () => $this->request());
+        $this->cache->clear();
+        $this->assertFailsOn('/src/Types/' . $name, fn () => $this->request());
+
+        $this->makeReadable($directory);
+        self::assertSame($before, $this->request());
+    }
+
+    /** The default finder doesn't fail on these either. */
+    #[TestWith(['/linked'])]
+    #[TestWith(['/src'])]
+    public function testDirectoryThatCanOnlyBeListed(string $directory): void
+    {
+        file_put_contents($this->directory . '/linked/LICENSE', '');
+        mkdir($this->directory . '/linked/.hidden');
+        $before = $this->request();
+        $this->makeListable($this->directory . $directory);
+
+        for ($i = 0; $i < 2; $i++) {
+            iterator_to_array((new DefaultFileFinder())->search($this->directory . '/src/*'));
+            self::assertNotSame($before[0], $this->request()[0]);
+
+            $this->cache->clear();
+        }
+
+        $this->makeReadable($this->directory . $directory);
+        self::assertSame($before, $this->request());
     }
 
     /** The parts of a schema that are built later use the same finder. */
@@ -955,6 +1001,17 @@ class SnapshotFileFinderTest extends TestCase
 
         if (is_readable($path)) {
             self::markTestSkipped('This user can read any file.');
+        }
+    }
+
+    private function makeListable(string $directory): void
+    {
+        $this->unreadableDirectories[$directory] = true;
+        chmod($directory, 0400);
+        clearstatcache();
+
+        if (is_executable($directory)) {
+            self::markTestSkipped('This user can enter any directory.');
         }
     }
 

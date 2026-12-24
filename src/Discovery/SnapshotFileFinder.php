@@ -6,8 +6,10 @@ namespace TheCodingMachine\GraphQLite\Discovery;
 
 use Composer\Autoload\ClassLoader;
 use DirectoryIterator;
+use FilesystemIterator;
 use Kcs\ClassFinder\FileFinder\FileFinderInterface;
 use Psr\SimpleCache\CacheInterface;
+use RecursiveDirectoryIterator;
 use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use UnexpectedValueException;
 
@@ -19,6 +21,7 @@ use function dirname;
 use function hash;
 use function in_array;
 use function is_dir;
+use function is_executable;
 use function is_link;
 use function is_readable;
 use function md5;
@@ -359,10 +362,35 @@ final class SnapshotFileFinder implements FileFinderInterface
                 continue;
             }
 
-            array_push($files, ...$this->filesIn($path, $this->names($path)));
+            $namesInside = $this->names($path);
+
+            if ($namesInside !== false && ! is_executable($path) && is_readable($path)) {
+                $this->failOnSubdirectory($path);
+            }
+
+            array_push($files, ...$this->filesIn($path, $namesInside));
         }
 
         return $files;
+    }
+
+    /**
+     * Fails on the first directory inside one that can be listed but not entered. There, is_dir() says no to everything
+     * and only the listing itself tells a directory from a file. On some systems, such as macOS, PHP leaves that out.
+     *
+     * @throws UnexpectedValueException
+     */
+    private function failOnSubdirectory(string $directory): void
+    {
+        $entries = new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS | FilesystemIterator::FOLLOW_SYMLINKS);
+
+        foreach ($entries as $entry) {
+            if ($entries->getFilename()[0] === '.' || ! $entries->hasChildren()) {
+                continue;
+            }
+
+            $entries->getChildren();
+        }
     }
 
     /**
@@ -381,8 +409,8 @@ final class SnapshotFileFinder implements FileFinderInterface
     }
 
     /**
-     * The names in a directory, without the hidden ones, or false when it is a file or has gone. Sorted, as a
-     * filesystem may return them in another order each time.
+     * The names in a directory, without the hidden ones, or false when it is a file, has gone, or is inside a directory
+     * that can't be entered. Sorted, as a filesystem may return them in another order each time.
      *
      * @return Names
      *
