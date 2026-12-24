@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite;
 
+use Composer\Autoload\ClassLoader;
 use Composer\InstalledVersions;
 use GraphQL\Type\SchemaConfig;
 use Kcs\ClassFinder\FileFinder\CachedFileFinder;
@@ -12,11 +13,14 @@ use Kcs\ClassFinder\Finder\ComposerFinder;
 use Kcs\ClassFinder\Finder\FinderInterface;
 use Psr\Container\ContainerInterface;
 use Psr\SimpleCache\CacheInterface;
+use ReflectionClass;
+use ReflectionProperty;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\Psr16Adapter;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
 use TheCodingMachine\GraphQLite\Cache\ClassBoundCache;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Cache\SnapshotClassBoundCache;
 use TheCodingMachine\GraphQLite\Directives\DirectiveAstBuilder;
 use TheCodingMachine\GraphQLite\Directives\DirectiveRegistry;
@@ -25,6 +29,7 @@ use TheCodingMachine\GraphQLite\Discovery\Cache\HardClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\Cache\SnapshotClassFinderComputedCache;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
+use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\StaticClassFinder;
 use TheCodingMachine\GraphQLite\Mappers\ClassFinderTypeMapper;
 use TheCodingMachine\GraphQLite\Mappers\CompositeTypeMapper;
@@ -80,8 +85,14 @@ use TheCodingMachine\GraphQLite\Utils\FieldAccessorPrefixes;
 use TheCodingMachine\GraphQLite\Utils\NamespacedCache;
 
 use function array_reverse;
+use function array_walk_recursive;
+use function assert;
 use function implode;
+use function is_object;
 use function md5;
+use function preg_replace;
+use function serialize;
+use function str_contains;
 use function substr;
 use function trigger_error;
 
@@ -429,9 +440,13 @@ class SchemaFactory
         $authorizationService = $this->authorizationService ?: new FailAuthorizationService();
         $typeResolver = new TypeResolver();
         $namespacedCache = new NamespacedCache($this->cache);
+        $modificationTimes = new ModificationTimes();
         $classBoundCache = $this->classBoundCache ?: new SnapshotClassBoundCache(
             $this->cache,
-            $this->devMode ? FilesSnapshot::forClass(...) : FilesSnapshot::alwaysUnchanged(...),
+            $this->devMode
+                ? static fn (ReflectionClass $class, bool $withInheritance) => FilesSnapshot::forClass($class, $withInheritance, $modificationTimes)
+                : FilesSnapshot::alwaysUnchanged(...),
+            $modificationTimes,
         );
         $docBlockFactory = new CachedDocBlockFactory(
             $classBoundCache,
@@ -441,9 +456,9 @@ class SchemaFactory
         $fieldAccessorPrefixes = $this->fieldAccessorPrefixes ?? new FieldAccessorPrefixes();
         $namingStrategy = $this->namingStrategy ?: new NamingStrategy($fieldAccessorPrefixes);
         $typeRegistry = new TypeRegistry();
-        $classFinder = $this->createClassFinder();
+        $classFinder = $this->createClassFinder($modificationTimes);
         $classFinderComputedCache = $this->devMode ?
-            new SnapshotClassFinderComputedCache($this->cache) :
+            new SnapshotClassFinderComputedCache($this->cache, $modificationTimes) :
             new HardClassFinderComputedCache($this->cache);
 
         $expressionLanguage = $this->expressionLanguage ?: new ExpressionLanguage($symfonyCache);
@@ -636,7 +651,7 @@ class SchemaFactory
         );
     }
 
-    private function createClassFinder(): ClassFinder
+    private function createClassFinder(ModificationTimes $modificationTimes): ClassFinder
     {
         if ($this->finder instanceof ClassFinder) {
             return $this->finder;
@@ -651,20 +666,53 @@ class SchemaFactory
         }
 
         $finder = (clone ($this->finder ?? new ComposerFinder()));
-
-        // Because this finder may be iterated more than once, we need to make
-        // sure that the filesystem is only hit once in the lifetime of the application,
-        // as that may be expensive for larger projects or non-native filesystems.
-        if ($finder instanceof ComposerFinder) {
-            $finder = $finder->withFileFinder(new CachedFileFinder(new DefaultFileFinder(), new ArrayAdapter()));
-        }
+        $hash = md5(implode(',', $this->namespaces));
+        $snapshotFileFinder = null;
 
         foreach ($this->namespaces as $namespace) {
             $finder = $finder->inNamespace($namespace);
         }
 
-        $hash = md5(implode(',', $this->namespaces));
+        // Because this finder may be iterated more than once, we need to make
+        // sure that the filesystem is only hit once in the lifetime of the application,
+        // as that may be expensive for larger projects or non-native filesystems.
+        // In dev mode the list is also kept between requests, for as long as the names in the directories are the same.
+        if ($finder instanceof ComposerFinder) {
+            if ($this->devMode) {
+                $hash = md5(serialize(self::finderSettings($finder)));
+                $loader = (new ReflectionProperty($finder, 'loader'))->getValue($finder);
+                assert($loader instanceof ClassLoader);
+                $snapshotFileFinder = new SnapshotFileFinder($this->cache, $hash, $modificationTimes, $loader);
+            }
 
-        return new KcsClassFinder($finder, $hash);
+            $finder = $finder->withFileFinder($snapshotFileFinder ?? new CachedFileFinder(new DefaultFileFinder(), new ArrayAdapter()));
+        }
+
+        return new KcsClassFinder($finder, $hash, $snapshotFileFinder);
+    }
+
+    /**
+     * What tells two finders apart that search the same namespaces, such as their directories. The finder has no
+     * getters for it. An object, such as a filter, is only known by its class, and an anonymous class by its file and
+     * line.
+     *
+     * @return array<string, mixed>
+     */
+    private static function finderSettings(ComposerFinder $finder): array
+    {
+        $settings = (array) $finder;
+
+        array_walk_recursive($settings, static function (mixed &$setting): void {
+            if (! is_object($setting)) {
+                return;
+            }
+
+            // The name of an anonymous class ends in a counter, which depends on what PHP compiled before it.
+            $setting = str_contains($setting::class, '@anonymous') ?
+                preg_replace('/\$[0-9a-f]+$/D', '', $setting::class) :
+                $setting::class;
+        });
+
+        return $settings;
     }
 }

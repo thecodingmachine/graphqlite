@@ -15,6 +15,7 @@ class SnapshotClassBoundCache implements ClassBoundCache
     public function __construct(
         private readonly CacheInterface $cache,
         private readonly mixed $filesSnapshotFactory,
+        private readonly ModificationTimes|null $modificationTimes = null,
     ) {
     }
 
@@ -25,7 +26,7 @@ class SnapshotClassBoundCache implements ClassBoundCache
 
         $item = $this->cache->get($cacheKey);
 
-        if ($item !== null && ! $item['snapshot']->changed()) {
+        if ($item !== null && ! $item['snapshot']->changed($this->modificationTimes)) {
             return $item['data'];
         }
 

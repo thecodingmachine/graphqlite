@@ -7,8 +7,14 @@ namespace TheCodingMachine\GraphQLite\Discovery\Cache;
 use Psr\SimpleCache\CacheInterface;
 use ReflectionClass;
 use TheCodingMachine\GraphQLite\Cache\FilesSnapshot;
+use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\ClassFinder;
+use TheCodingMachine\GraphQLite\Discovery\VersionedClassFinder;
+use WeakMap;
 
+use function array_diff_key;
+use function array_keys;
+use function realpath;
 use function sprintf;
 
 /**
@@ -26,13 +32,27 @@ use function sprintf;
  * Both options are suboptimal, so to make the developer experience better, this class exists. Basically it does this:
  *   - if no cache exists, it iterates over the whole class finder and returns all reflection that match the filter
  *   - if cache does exist, it only iterates over changed classes
+ *   - if the finder is a {@see VersionedClassFinder} and its list of files is still the same, it is only iterated
+ *     when one of these files has changed
+ *
+ * When given {@see ModificationTimes}, make a new one for each schema build: the classes of changed files are then
+ * remembered for the life of the instance.
+ *
+ * @phpstan-type Entry array{data: mixed, dependencies: FilesSnapshot, matching: bool}
  */
 class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 {
+    /** @var WeakMap<ClassFinder, array<string, list<ReflectionClass<object>>>> Classes by path of the changed file */
+    private readonly WeakMap $changedClasses;
+
     public function __construct(
         private readonly CacheInterface $cache,
+        private readonly ModificationTimes|null $modificationTimes = null,
     )
     {
+        /** @var WeakMap<ClassFinder, array<string, list<ReflectionClass<object>>>> $changedClasses */
+        $changedClasses = new WeakMap();
+        $this->changedClasses = $changedClasses;
     }
 
     /**
@@ -51,57 +71,172 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
         callable $reduce,
     ): mixed
     {
-        $key = sprintf('%s.%s', $key, $classFinder->hash());
-        $entries = $this->entries($classFinder, $key . '.entries', $map);
+        $key = sprintf('%s.%s.versionedEntries', $key, $classFinder->hash());
+        /** @var array{version: string|null, entries: array<string, Entry>} $previous */
+        $previous = $this->cache->get($key) ?? ['version' => null, 'entries' => []];
+        $version = $classFinder instanceof VersionedClassFinder ? $classFinder->filesVersion() : null;
 
-        return $reduce($entries);
+        $entries = $version !== null && $version === $previous['version'] ?
+            $this->refreshedEntries($classFinder, $key, $map, $version, $previous['entries']) :
+            $this->entries($classFinder, $key, $map, $version, $previous);
+
+        $result = [];
+
+        foreach ($entries as $filename => $entry) {
+            if (! $entry['matching']) {
+                continue;
+            }
+
+            $result[$filename] = $entry['data'];
+        }
+
+        /** @phpstan-ignore argument.type */
+        return $reduce($result);
     }
 
     /**
-     * @param callable(ReflectionClass<object>): TEntry $map
+     * Checks the known files without iterating the finder, other than for the ones that have changed.
      *
-     * @return array<string, TEntry>
+     * @param callable(ReflectionClass<object>): mixed $map
+     * @param array<string, Entry> $entries
      *
-     * @template TEntry of mixed
+     * @return array<string, Entry>
+     */
+    private function refreshedEntries(
+        ClassFinder $classFinder,
+        string $key,
+        callable $map,
+        string $version,
+        array $entries,
+    ): array
+    {
+        $changedFiles = [];
+
+        foreach ($entries as $filename => $entry) {
+            if (! $entry['dependencies']->changed($this->modificationTimes)) {
+                continue;
+            }
+
+            $changedFiles[$filename] = true;
+        }
+
+        if ($changedFiles === []) {
+            return $entries;
+        }
+
+        $classes = $this->changedClasses($classFinder, $changedFiles);
+
+        foreach (array_keys($changedFiles) as $filename) {
+            // The finder doesn't offer this file anymore, so the next build has to go through all of them.
+            if (! isset($classes[$filename])) {
+                unset($entries[$filename]);
+                $version = null;
+
+                continue;
+            }
+
+            $entries[$filename] = $this->nonMatchingEntry($filename);
+
+            foreach ($classes[$filename] as $classReflection) {
+                $entries[$filename] = $this->matchingEntry($classReflection, $map);
+            }
+        }
+
+        $this->cache->set($key, ['version' => $version, 'entries' => $entries]);
+
+        return $entries;
+    }
+
+    /**
+     * The classes found in the changed files, by path. A path is missing when the finder doesn't offer it.
+     *
+     * @param array<string, true> $changedFiles
+     *
+     * @return array<string, list<ReflectionClass<object>>>
+     */
+    private function changedClasses(ClassFinder $classFinder, array $changedFiles): array
+    {
+        /** @var array<string, list<ReflectionClass<object>>> $classes */
+        $classes = $this->changedClasses[$classFinder] ?? [];
+        $missingFiles = array_diff_key($changedFiles, $classes);
+
+        if ($missingFiles === []) {
+            return $classes;
+        }
+
+        $offeredPaths = [];
+
+        $filteredClassFinder = $classFinder->withPathFilter(static function (string $filename) use (&$classes, &$offeredPaths, $missingFiles) {
+            if (! isset($missingFiles[$filename])) {
+                return false;
+            }
+
+            $classes[$filename] ??= [];
+            $realPath = realpath($filename);
+            $offeredPaths[$realPath === false ? $filename : $realPath] = $filename;
+
+            return true;
+        });
+
+        foreach ($filteredClassFinder as $classReflection) {
+            $classes[$this->offeredPath($classReflection, $offeredPaths)][] = $classReflection;
+        }
+
+        // Without shared times the instance may be used for more than one build, and the files may change in between.
+        if ($this->modificationTimes !== null) {
+            $this->changedClasses->offsetSet($classFinder, $classes);
+        }
+
+        return $classes;
+    }
+
+    /**
+     * Goes through all the files of the finder.
+     *
+     * @param callable(ReflectionClass<object>): mixed $map
+     * @param string|null $version The version of the finder before it is iterated
+     * @param array{version: string|null, entries: array<string, Entry>} $previous
+     *
+     * @return array<string, Entry>
      */
     private function entries(
         ClassFinder $classFinder,
         string $key,
         callable $map,
-    ): mixed
+        string|null $version,
+        array $previous,
+    ): array
     {
-        $previousEntries = $this->cache->get($key) ?? [];
-        /** @var array<string, TEntry> $result */
-        $result = [];
+        $previousEntries = $previous['entries'];
         $entries = [];
+        $offeredPaths = [];
 
         // The size of the cache may be huge, so let's avoid writes when unnecessary.
         $changed = false;
 
-        $classFinder = $classFinder->withPathFilter(static function (string $filename) use (&$entries, &$result, &$changed, $previousEntries) {
-            /** @var array{ data: TEntry, dependencies: FilesSnapshot, matching: bool } $entry */
+        $filteredClassFinder = $classFinder->withPathFilter(function (string $filename) use (&$entries, &$offeredPaths, &$changed, $previousEntries) {
             $entry = $previousEntries[$filename] ?? null;
+            $realPath = realpath($filename);
 
             // If there's no entry in cache for this filename (new file or previously uncached),
-            // or if it the file has been modified since caching, we'll try to autoload
-            // the class and collect the cached information (again).
-            if (! $entry || $entry['dependencies']->changed()) {
+            // if the file has been modified since caching, or if a link now leads to another file,
+            // we'll try to autoload the class and collect the cached information (again).
+            if (
+                ! $entry
+                || ($realPath !== false && ! $entry['dependencies']->includes($realPath))
+                || $entry['dependencies']->changed($this->modificationTimes)
+            ) {
                 // In case this file isn't a class, or doesn't match the provided namespace filter,
                 // it will not be emitted in the iterator and won't reach the `foreach()` below.
                 // So to avoid iterating over these files again, we'll mark them as non-matching.
                 // If they are matching, it'll be overwritten in the `foreach` loop below.
-                $entries[$filename] = [
-                    'dependencies' => FilesSnapshot::for([$filename]),
-                    'matching' => false,
-                ];
+                // A file offered once for each of its classes may already be there as matching.
+                $entries[$filename] ??= $this->nonMatchingEntry($filename);
+                $offeredPaths[$realPath === false ? $filename : $realPath] = $filename;
 
                 $changed = true;
 
                 return true;
-            }
-
-            if ($entry['matching']) {
-                $result[$filename] = $entry['data'];
             }
 
             $entries[$filename] = $entry;
@@ -109,24 +244,69 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
             return false;
         });
 
-        foreach ($classFinder as $classReflection) {
-            $filename = $classReflection->getFileName();
+        foreach ($filteredClassFinder as $classReflection) {
+            $filename = $this->offeredPath($classReflection, $offeredPaths);
 
-            $result[$filename] = $map($classReflection);
-            $entries[$filename] = [
-                'dependencies' => FilesSnapshot::forClass($classReflection, true),
-                'data' => $result[$filename],
-                'matching' => true,
-            ];
+            $entries[$filename] = $this->matchingEntry($classReflection, $map);
 
             $changed = true;
         }
 
-        if ($changed) {
-            $this->cache->set($key, $entries);
+        // The finder may only know its version now that it has been iterated. One it knew before is kept, as a file
+        // added since then may be missing from the entries. A listed file that turned out to be missing leaves none.
+        if ($classFinder instanceof VersionedClassFinder) {
+            $versionOnceIterated = $classFinder->filesVersion();
+            $version = $versionOnceIterated === null ? null : $version ?? $versionOnceIterated;
         }
 
-        /** @phpstan-ignore return.type */
-        return $result;
+        if ($changed || $version !== $previous['version']) {
+            $this->cache->set($key, ['version' => $version, 'entries' => $entries]);
+        }
+
+        return $entries;
+    }
+
+    /**
+     * A class reports the real path of its file, which isn't the one offered by the finder when it goes through a link.
+     *
+     * @param ReflectionClass<object> $classReflection
+     * @param array<string, string> $offeredPaths Offered paths by real path
+     */
+    private function offeredPath(ReflectionClass $classReflection, array $offeredPaths): string
+    {
+        $filename = (string) $classReflection->getFileName();
+
+        return $offeredPaths[$filename] ?? $filename;
+    }
+
+    /**
+     * Goes by the real path, as the entry of a class does.
+     *
+     * @return Entry
+     */
+    private function nonMatchingEntry(string $filename): array
+    {
+        $realPath = realpath($filename);
+
+        return [
+            'data' => null,
+            'dependencies' => FilesSnapshot::for([$realPath === false ? $filename : $realPath], $this->modificationTimes),
+            'matching' => false,
+        ];
+    }
+
+    /**
+     * @param ReflectionClass<object> $classReflection
+     * @param callable(ReflectionClass<object>): mixed $map
+     *
+     * @return Entry
+     */
+    private function matchingEntry(ReflectionClass $classReflection, callable $map): array
+    {
+        return [
+            'data' => $map($classReflection),
+            'dependencies' => FilesSnapshot::forClass($classReflection, true, $this->modificationTimes),
+            'matching' => true,
+        ];
     }
 }

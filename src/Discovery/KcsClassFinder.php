@@ -8,11 +8,12 @@ use Kcs\ClassFinder\Finder\FinderInterface;
 use ReflectionClass;
 use Traversable;
 
-class KcsClassFinder implements ClassFinder
+final class KcsClassFinder implements VersionedClassFinder
 {
     public function __construct(
         private FinderInterface $finder,
         private readonly string $hash,
+        private readonly SnapshotFileFinder|null $fileFinder = null,
     ) {
     }
 
@@ -27,11 +28,28 @@ class KcsClassFinder implements ClassFinder
     /** @return Traversable<class-string, ReflectionClass> */
     public function getIterator(): Traversable
     {
-        return $this->finder->getIterator();
+        if ($this->fileFinder === null) {
+            return $this->finder->getIterator();
+        }
+
+        return $this->iterateAndSaveFiles($this->fileFinder);
     }
 
     public function hash(): string
     {
         return $this->hash;
+    }
+
+    public function filesVersion(): string|null
+    {
+        return $this->fileFinder?->version();
+    }
+
+    /** @return Traversable<class-string, ReflectionClass> */
+    private function iterateAndSaveFiles(SnapshotFileFinder $fileFinder): Traversable
+    {
+        yield from $this->finder->getIterator();
+
+        $fileFinder->save();
     }
 }

@@ -95,17 +95,43 @@ $factory->setDocblockDescriptionsEnabled(false);
 // saying they may be omitted and whether null is accepted. Enabled by default.
 // See [Optional input fields](input-types.mdx#optional-input-fields).
 $factory->setUndefinedDescriptionsEnabled(false);
-// Configures the time-to-live for the GraphQLite cache. Defaults to 2 seconds in dev mode.
-$factory->setGlobTtl(2);
-// Enables prod-mode (cache settings optimized for best performance).
-// This is a shortcut for `$schemaFactory->setGlobTtl(null)`
-$factory->prodMode();
-// Enables dev-mode (this is the default mode: cache settings optimized for best developer experience).
-// This is a shortcut for `$schemaFactory->setGlobTtl(2)`
-$factory->devMode();
-// Both methods accept a boolean, to pick the mode from your configuration. `false` selects the other mode.
+// Dev mode (the default) picks up code changes on the next request. Pass `false` for prod mode,
+// which never checks for changes. `prodMode($enabled)` is the same switch the other way round.
+// See [Dev mode and prod mode](#dev-mode-and-prod-mode).
 $factory->devMode($isDevEnvironment);
 ```
+
+### Dev mode and prod mode
+
+In prod mode, GraphQLite never checks whether your code has changed. Clear the cache each time you deploy.
+
+In dev mode, edited, added, renamed and deleted files, or a switch to another branch, are picked up on the next request,
+without clearing the cache. Each time a schema is created, GraphQLite checks:
+
+- the modification times of the files its cached entries come from, including those of parent classes, traits and
+  interfaces
+- the modification times of the autoload files Composer generates, so that it notices a `composer dump-autoload`
+- the names of the files and directories in the directories it searches for classes
+
+On a slow shared filesystem, such as a directory mounted into a container, reading these names takes most of the time
+spent on the checks.
+
+This has a few limits:
+
+- Modification times are compared to the second. If you save a file twice within one second, with a request in between, the
+  second edit may go unnoticed until you save the file again.
+- Replacing a directory with a link to another one goes unnoticed if both hold the same names and their files have the same
+  modification times, and so does replacing a file with a link to one of the same time. An edited file is picked up again,
+  and all of them are once a file is added or deleted.
+- Requests in the first two seconds or so after a `composer install` or `composer dump-autoload` are slower, as they go
+  through all of the files.
+- Changes are looked for once per schema. A process that serves many requests, such as a long-running worker, has to call
+  `createSchema()` for each request in dev mode. PHP does not reload a class it has already loaded, so restart the process
+  to see an edit to such a class.
+- Making a file unreadable does not change its modification time. GraphQLite keeps trying to load its class, which fails,
+  until another file is edited, added or deleted.
+- A finder passed to `setFinder()` that is not a `ComposerFinder` goes through all of its files on every request, unless it
+  implements `VersionedClassFinder`.
 
 ### GraphQLite context
 
