@@ -283,12 +283,15 @@ final class SnapshotFileFinder implements FileFinderInterface
             return true;
         }
 
-        foreach ($record['directories'] as $directory => $names) {
-            $isRoot = isset($record['files'][$directory . '/*']);
-
-            if ($names !== ($isRoot ? $this->namesInRoot($directory) : $this->names($directory))) {
-                return true;
+        try {
+            foreach ($record['directories'] as $directory => $names) {
+                if ($names !== $this->names($directory)) {
+                    return true;
+                }
             }
+        } catch (UnexpectedValueException) {
+            // Making the list again fails too, unless it is a searched directory that isn't inside another one.
+            return true;
         }
 
         return false;

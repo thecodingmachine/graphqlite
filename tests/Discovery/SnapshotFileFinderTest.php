@@ -411,8 +411,11 @@ class SnapshotFileFinderTest extends TestCase
     }
 
     /** The default finder finds nothing in it either, and only fails on a directory inside it. */
-    public function testUnreadableSearchedRoot(): void
+    #[TestWith(['/src'])]
+    #[TestWith(['/src/'])]
+    public function testUnreadableSearchedRoot(string $searchedDirectory): void
     {
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', $this->directory . $searchedDirectory);
         $before = $this->request();
         $this->makeUnreadable($this->directory . '/src');
 
@@ -438,6 +441,21 @@ class SnapshotFileFinderTest extends TestCase
 
         $this->makeReadable($this->directory . '/src/Types');
         self::assertSame($before, $this->request());
+    }
+
+    public function testFileReplacedByUnreadableSearchedRootInsideAnotherOne(): void
+    {
+        $directory = $this->directory . '/src/Types/Later';
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', [$this->directory . '/src', $directory]);
+        file_put_contents($directory, '');
+        self::assertNotNull($this->request()[0]);
+
+        unlink($directory);
+        mkdir($directory);
+        $this->makeUnreadable($directory);
+
+        $this->assertFailsOn('/src/Types/Later', fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn('/src/Types/Later', fn () => $this->request());
     }
 
     /** The parts of a schema that are built later use the same finder. */
