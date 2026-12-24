@@ -95,12 +95,9 @@ $factory->setDocblockDescriptionsEnabled(false);
 // saying they may be omitted and whether null is accepted. Enabled by default.
 // See [Optional input fields](input-types.mdx#optional-input-fields).
 $factory->setUndefinedDescriptionsEnabled(false);
-// Enables prod-mode (cache settings optimized for best performance).
-$factory->prodMode();
-// Enables dev-mode (this is the default mode: cache settings optimized for best developer experience).
+// Dev mode (the default) picks up code changes on the next request. Pass `false` for prod mode,
+// which never checks for changes. `prodMode($enabled)` is the same switch the other way round.
 // See [Dev mode and prod mode](#dev-mode-and-prod-mode).
-$factory->devMode();
-// Both methods accept a boolean, to pick the mode from your configuration. `false` selects the other mode.
 $factory->devMode($isDevEnvironment);
 ```
 
