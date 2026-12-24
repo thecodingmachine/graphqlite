@@ -23,6 +23,7 @@ use TheCodingMachine\GraphQLite\Schema;
 use TheCodingMachine\GraphQLite\SchemaFactory;
 use TheCodingMachine\GraphQLite\Tests\Discovery\ForgetsRegisteredLoaders;
 use TheCodingMachine\GraphQLite\Types\ID;
+use UnexpectedValueException;
 
 use function array_filter;
 use function array_keys;
@@ -37,7 +38,9 @@ use function exec;
 use function implode;
 use function is_dir;
 use function is_link;
+use function is_readable;
 use function preg_grep;
+use function Safe\chmod;
 use function Safe\file_get_contents;
 use function Safe\file_put_contents;
 use function Safe\filemtime;
@@ -69,6 +72,7 @@ class SchemaFactoryDevModeTest extends TestCase
     private ArrayAdapter $arrayAdapter;
     private Psr16Cache $cache;
     private ClassLoader $loader;
+    private string|null $unreadableDirectory = null;
 
     protected function setUp(): void
     {
@@ -84,6 +88,10 @@ class SchemaFactoryDevModeTest extends TestCase
     protected function tearDown(): void
     {
         $this->loader->unregister();
+
+        if ($this->unreadableDirectory !== null) {
+            chmod($this->unreadableDirectory, 0755);
+        }
 
         foreach ($this->paths() as $path => $file) {
             $file->isDir() && ! $file->isLink() ? rmdir($path) : unlink($path);
@@ -109,6 +117,42 @@ class SchemaFactoryDevModeTest extends TestCase
         touch($this->directory . '/src', $time);
 
         self::assertSame(['foo'], $this->queries());
+    }
+
+    /** @param bool $isBuiltBefore Whether the directory could be read by an earlier build */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testUnreadableDirectoryFailsUntilItCanBeRead(bool $isBuiltBefore): void
+    {
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('src/Admin', 'bar', 'Admin');
+
+        if ($isBuiltBefore) {
+            self::assertSame(['bar', 'foo'], $this->queries());
+        }
+
+        $directory = $this->directory . '/src/Admin';
+        $this->unreadableDirectory = $directory;
+        chmod($directory, 0);
+        clearstatcache();
+
+        if (is_readable($directory)) {
+            self::markTestSkipped('This user can read any directory.');
+        }
+
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $this->queries();
+                self::fail('The directory cannot be read, so the schema should have failed.');
+            } catch (UnexpectedValueException $exception) {
+                self::assertStringContainsString($directory, $exception->getMessage());
+            }
+        }
+
+        chmod($directory, 0755);
+
+        self::assertSame(['bar', 'foo'], $this->queries());
+        self::assertSame(['bar', 'foo'], $this->queries());
     }
 
     public function testProdModeStoresNoFileList(): void

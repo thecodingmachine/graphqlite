@@ -22,6 +22,7 @@ use TheCodingMachine\GraphQLite\Cache\ModificationTimes;
 use TheCodingMachine\GraphQLite\Discovery\KcsClassFinder;
 use TheCodingMachine\GraphQLite\Discovery\SnapshotFileFinder;
 use TheCodingMachine\GraphQLite\Discovery\SnapshotFileInfo;
+use UnexpectedValueException;
 
 use function array_diff;
 use function array_filter;
@@ -67,6 +68,9 @@ class SnapshotFileFinderTest extends TestCase
     private Psr16Cache $cache;
     private int $secondsPassed = 0;
 
+    /** @var array<string, true> */
+    private array $unreadableDirectories = [];
+
     protected function setUp(): void
     {
         $this->directory = realpath(sys_get_temp_dir()) . '/' . uniqid('graphqlite', true);
@@ -93,6 +97,7 @@ class SnapshotFileFinderTest extends TestCase
     protected function tearDown(): void
     {
         $this->loader->unregister();
+        array_map($this->makeReadable(...), array_keys($this->unreadableDirectories));
         $this->remove($this->directory);
     }
 
@@ -342,23 +347,137 @@ class SnapshotFileFinderTest extends TestCase
         );
     }
 
-    public function testUnreadableDirectory(): void
+    /**
+     * @param string $directory The one that can't be read
+     * @param string $searchedDirectory The path it is searched by
+     */
+    #[TestWith(['/src/Types', '/src/Types'])]
+    #[TestWith(['/src/Types/Empty', '/src/Types/Empty'])]
+    #[TestWith(['/linked', '/src/Link'])]
+    public function testListedDirectoryBecomesUnreadable(string $directory, string $searchedDirectory): void
     {
-        $directory = $this->directory . '/src/Types';
         $before = $this->request();
-        $this->makeUnreadable($directory);
+        self::assertNotNull($before[0]);
 
-        try {
-            [$version, $files] = $this->request();
+        $this->makeUnreadable($this->directory . $directory);
+        $this->assertFailsOn($searchedDirectory, fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn($searchedDirectory, fn () => $this->request());
 
-            self::assertNotContains($version, [null, $before[0]]);
-            self::assertSame(['/src/Link/Linked.php', '/src/Root.php'], $files);
-            self::assertSame($version, $this->finder()->filesVersion());
-        } finally {
-            chmod($directory, 0755);
+        $this->makeReadable($this->directory . $directory);
+        self::assertSame($before[0], $this->finder()->filesVersion());
+        self::assertSame($before, $this->request());
+    }
+
+    #[TestWith(['/src/Types', '/src/Types'])]
+    #[TestWith(['/linked', '/src/Link'])]
+    public function testDirectoryIsUnreadableAtTheFirstBuild(string $directory, string $searchedDirectory): void
+    {
+        $this->makeUnreadable($this->directory . $directory);
+        $this->assertFailsOn($searchedDirectory, fn () => $this->request());
+        $this->assertFailsOn($searchedDirectory, fn () => $this->request());
+
+        $this->makeReadable($this->directory . $directory);
+        [$version, $files] = $this->request();
+
+        self::assertNotNull($version);
+        self::assertSame(['/src/Link/Linked.php', '/src/Root.php', '/src/Types/A.php', '/src/Types/B.php'], $files);
+    }
+
+    /** @param bool $isFileBefore Whether the directory takes the place of a file, which leaves the names as they were */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testUnreadableDirectoryAdded(bool $isFileBefore): void
+    {
+        $directory = $this->directory . '/src/Types/New';
+
+        if ($isFileBefore) {
+            file_put_contents($directory, '');
         }
 
+        [, $files] = $this->request();
+
+        if ($isFileBefore) {
+            unlink($directory);
+        }
+
+        mkdir($directory);
+        file_put_contents($directory . '/C.php', '<?php');
+        $this->makeUnreadable($directory);
+        $this->assertFailsOn('/src/Types/New', fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn('/src/Types/New', fn () => $this->request());
+
+        $this->makeReadable($directory);
+        self::assertSame([...$files, '/src/Types/New/C.php'], $this->request()[1]);
+    }
+
+    /** The default finder finds nothing in it either, and only fails on a directory inside it. */
+    public function testUnreadableSearchedRoot(): void
+    {
+        $before = $this->request();
+        $this->makeUnreadable($this->directory . '/src');
+
+        [$version, $files] = $this->request();
+
+        self::assertSame([], iterator_to_array((new DefaultFileFinder())->search($this->directory . '/src/*')));
+        self::assertSame([], $files);
+        self::assertNotContains($version, [null, $before[0]]);
+        self::assertSame($version, $this->finder()->filesVersion());
+
+        $this->makeReadable($this->directory . '/src');
         self::assertSame($before, $this->request());
+    }
+
+    public function testUnreadableSearchedRootInsideAnotherOne(): void
+    {
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', [$this->directory . '/src/Types', $this->directory . '/src']);
+        $before = $this->request();
+
+        $this->makeUnreadable($this->directory . '/src/Types');
+        $this->assertFailsOn('/src/Types', fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn('/src/Types', fn () => $this->request());
+
+        $this->makeReadable($this->directory . '/src/Types');
+        self::assertSame($before, $this->request());
+    }
+
+    /** The parts of a schema that are built later use the same finder. */
+    public function testFinderIsUsedAgainAfterItFailed(): void
+    {
+        $before = $this->request();
+        $this->makeUnreadable($this->directory . '/src/Types');
+        $finder = $this->finder();
+        $this->assertFailsOn('/src/Types', $finder->filesVersion(...));
+        $this->assertFailsOn('/src/Types', fn () => $this->files($finder));
+
+        $this->makeReadable($this->directory . '/src/Types');
+
+        self::assertSame($before[1], $this->files($finder));
+        self::assertSame($before[0], $finder->filesVersion());
+        self::assertSame($before[0], $this->finder()->filesVersion());
+    }
+
+    /** A shared filesystem may do so for a moment, while opening the directory already fails. */
+    public function testDeletedDirectoryThatIsStillSaidToExist(): void
+    {
+        $this->request();
+        $path = $this->directory . '/src/Types';
+        $stat = stat($path);
+        $this->remove($path);
+
+        // The first request goes by the stored names, the second one has none.
+        for ($i = 0; $i < 2; $i++) {
+            FilesystemSpy::$staleStats = [$path => $stat];
+            FilesystemSpy::$staleNames = [$this->directory . '/src' => ['Types']];
+            [$version, $files] = FilesystemSpy::during(fn () => $this->request());
+
+            self::assertContains($path, FilesystemSpy::$readDirectories);
+            self::assertNotNull($version);
+            self::assertSame(['/src/Link/Linked.php', '/src/Root.php'], $files);
+
+            $this->cache->clear();
+        }
+
+        self::assertSame([$version, $files], $this->request());
     }
 
     public function testFileAddedToLinkedDirectory(): void
@@ -548,12 +667,18 @@ class SnapshotFileFinderTest extends TestCase
         self::assertNull($finder->version());
     }
 
-    public function testUnreadableFileThatIsNotPhp(): void
+    /** A name without a dot could be the one of a directory. */
+    #[TestWith(['secret.txt'])]
+    #[TestWith(['LICENSE'])]
+    public function testUnreadableFileThatIsNotPhp(string $name): void
     {
-        file_put_contents($this->directory . '/src/Types/secret.txt', '');
-        chmod($this->directory . '/src/Types/secret.txt', 0);
+        $before = $this->request();
+        file_put_contents($this->directory . '/src/Types/' . $name, '');
+        $this->makeUnreadable($this->directory . '/src/Types/' . $name);
 
-        self::assertNotNull($this->request()[0]);
+        self::assertNotNull($before[0]);
+        self::assertSame($before[0], $this->finder()->filesVersion());
+        self::assertSame($before, $this->request());
     }
 
     public function testLoaderWithoutVendorDirectory(): void
@@ -787,14 +912,38 @@ class SnapshotFileFinderTest extends TestCase
         return array_values(array_filter($paths, file_exists(...)));
     }
 
-    private function makeUnreadable(string $file): void
+    /** @param callable(): mixed $build */
+    private function assertFailsOn(string $directory, callable $build): void
     {
-        chmod($file, 0);
+        try {
+            $build();
+        } catch (UnexpectedValueException $exception) {
+            self::assertStringContainsString($this->directory . $directory . ')', $exception->getMessage());
+
+            return;
+        }
+
+        self::fail('The directory cannot be read, so the build should have failed.');
+    }
+
+    private function makeUnreadable(string $path): void
+    {
+        if (is_dir($path)) {
+            $this->unreadableDirectories[$path] = true;
+        }
+
+        chmod($path, 0);
         clearstatcache();
 
-        if (is_readable($file)) {
+        if (is_readable($path)) {
             self::markTestSkipped('This user can read any file.');
         }
+    }
+
+    private function makeReadable(string $directory): void
+    {
+        chmod($directory, 0755);
+        unset($this->unreadableDirectories[$directory]);
     }
 
     private function execute(string ...$command): void

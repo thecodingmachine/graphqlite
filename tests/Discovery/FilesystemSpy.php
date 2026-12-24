@@ -40,6 +40,9 @@ final class FilesystemSpy
     /** @var array<string, array<int|string, int>> What is still answered about a path, whatever has become of it */
     public static array $staleStats = [];
 
+    /** @var array<string, list<string>> Names a directory still lists, as if they went right after it was read */
+    public static array $staleNames = [];
+
     public static bool $reversesNames = false;
 
     /** @var resource|null */
@@ -69,6 +72,7 @@ final class FilesystemSpy
         } finally {
             stream_wrapper_restore('file');
             self::$staleStats = [];
+            self::$staleNames = [];
             self::$reversesNames = false;
         }
     }
@@ -89,6 +93,7 @@ final class FilesystemSpy
             }
 
             closedir($directory);
+            $this->names = [...$this->names, ...self::$staleNames[$path] ?? []];
             $this->names = self::$reversesNames ? array_reverse($this->names) : $this->names;
 
             return true;

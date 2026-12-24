@@ -197,25 +197,24 @@ final class SnapshotFileFinder implements FileFinderInterface
         // serves many requests.
         clearstatcache(true);
 
+        foreach (ClassLoader::getRegisteredLoaders() as $vendorDir => $loader) {
+            foreach (self::AUTOLOAD_MAPS as $map) {
+                $path = $vendorDir . '/composer/' . $map;
+                $this->mapTimes[$path] = $this->modificationTimes->of($path);
+            }
+        }
+
         $record = $this->storedRecord();
         $isOfSameLoaders = $record !== null && $record['loaders'] === $this->loaders;
 
         if ($isOfSameLoaders && ! $this->isStale($record)) {
             $this->version = $record['version'];
-            $this->mapTimes = $record['mapTimes'];
             $this->directories = $record['directories'];
             $this->realPaths = $record['realPaths'];
             $this->files = $record['files'];
             $this->unreadableFiles = $record['unreadableFiles'];
 
             return;
-        }
-
-        foreach (ClassLoader::getRegisteredLoaders() as $vendorDir => $loader) {
-            foreach (self::AUTOLOAD_MAPS as $map) {
-                $path = $vendorDir . '/composer/' . $map;
-                $this->mapTimes[$path] = $this->modificationTimes->of($path);
-            }
         }
 
         if (! $isOfSameLoaders) {
@@ -280,14 +279,14 @@ final class SnapshotFileFinder implements FileFinderInterface
             }
         }
 
-        foreach ($record['mapTimes'] as $path => $time) {
-            if ($time !== $this->modificationTimes->of($path)) {
-                return true;
-            }
+        if ($record['mapTimes'] !== $this->mapTimes) {
+            return true;
         }
 
         foreach ($record['directories'] as $directory => $names) {
-            if ($names !== $this->names($directory)) {
+            $isRoot = isset($record['files'][$directory . '/*']);
+
+            if ($names !== ($isRoot ? $this->namesInRoot($directory) : $this->names($directory))) {
                 return true;
             }
         }
@@ -313,19 +312,20 @@ final class SnapshotFileFinder implements FileFinderInterface
         $root = dirname($pattern);
         $this->realPaths[$root] = realpath($root);
 
-        return $this->filesIn($root);
+        return $this->filesIn($root, $this->namesInRoot($root));
     }
 
     /**
      * Goes by the names that are stored with the files, and never asks whether a file still exists. A shared filesystem
      * may go on saying that it does for a moment after it was deleted.
      *
+     * @param Names $names
+     *
      * @return list<string>
      */
-    private function filesIn(string $directory): array
+    private function filesIn(string $directory, array|false $names): array
     {
         $files = [];
-        $names = $this->names($directory);
         $this->directories[$directory] = $names;
 
         foreach ($names === false ? [] : $names as $name) {
@@ -350,23 +350,40 @@ final class SnapshotFileFinder implements FileFinderInterface
                 continue;
             }
 
-            // A file can be replaced by a directory of the same name, so it is recorded as one that can't be read. That
-            // isn't needed for a name with a dot, which can't be part of a namespace.
+            // A file can be replaced by a directory of the same name, so it is recorded as one without names. That isn't
+            // needed for a name with a dot, which can't be part of a namespace.
             if (str_contains($name, '.') && ! is_dir($path)) {
                 continue;
             }
 
-            array_push($files, ...$this->filesIn($path));
+            array_push($files, ...$this->filesIn($path, $this->names($path)));
         }
 
         return $files;
     }
 
     /**
-     * The names in a directory, without the hidden ones, or false when it can't be read. Sorted, as a filesystem may
-     * return them in another order each time.
+     * Same as {@see names()} for a searched directory, but false when PHP isn't allowed to read it. The default finder
+     * finds nothing there either, and only fails on the directories inside it.
      *
      * @return Names
+     */
+    private function namesInRoot(string $directory): array|false
+    {
+        try {
+            return $this->names($directory);
+        } catch (UnexpectedValueException) {
+            return false;
+        }
+    }
+
+    /**
+     * The names in a directory, without the hidden ones, or false when it is a file or has gone. Sorted, as a
+     * filesystem may return them in another order each time.
+     *
+     * @return Names
+     *
+     * @throws UnexpectedValueException When PHP isn't allowed to read the directory.
      */
     private function names(string $directory): array|false
     {
@@ -386,13 +403,29 @@ final class SnapshotFileFinder implements FileFinderInterface
 
                 $names[] = $name;
             }
-        } catch (UnexpectedValueException) {
+        } catch (UnexpectedValueException $exception) {
+            if ($this->isUnreadableDirectory($directory)) {
+                throw $exception;
+            }
+
             return $this->names[$directory] = false;
         }
 
         sort($names, SORT_STRING);
 
         return $this->names[$directory] = $names;
+    }
+
+    /**
+     * Whether a directory that failed to open is there. A shared filesystem may go on saying that a deleted one is, but
+     * then it says that it is readable too.
+     */
+    private function isUnreadableDirectory(string $path): bool
+    {
+        clearstatcache();
+
+        // In this order, as the filesystem may notice in between that the directory has gone.
+        return ! is_readable($path) && is_dir($path);
     }
 
     private function compareReadability(string $file, bool $isReadable): void
