@@ -77,6 +77,7 @@ final class FilesystemSpy
         }
     }
 
+    /** PHP calls a stream wrapper's methods by these names. */
     public function dir_opendir(string $path): bool
     {
         self::$readDirectories[] = $path;

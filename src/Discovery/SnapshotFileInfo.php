@@ -4,32 +4,26 @@ declare(strict_types=1);
 
 namespace TheCodingMachine\GraphQLite\Discovery;
 
-use Closure;
 use SplFileInfo;
 
 /**
- * A file of {@see SnapshotFileFinder} that tells it whether the class finder could read the file.
+ * A file of {@see SnapshotFileFinder}, which has already looked whether PHP can read it.
  *
- * The class finder asks this of every PHP file, so the file finder doesn't have to look a second time.
+ * The class finder asks this of every PHP file, and doesn't have to look a second time.
  *
  * @internal
  */
 final class SnapshotFileInfo extends SplFileInfo
 {
-    /** @param Closure(string, bool): void $onReadabilityChecked */
     public function __construct(
-        private readonly string $file,
-        private readonly Closure $onReadabilityChecked,
+        string $file,
+        private readonly bool $isReadable,
     ) {
         parent::__construct($file);
     }
 
     public function isReadable(): bool
     {
-        // A directory that has taken the place of the file is readable too.
-        $isReadable = parent::isReadable() && ! $this->isDir();
-        ($this->onReadabilityChecked)($this->file, $isReadable);
-
-        return $isReadable;
+        return $this->isReadable;
     }
 }

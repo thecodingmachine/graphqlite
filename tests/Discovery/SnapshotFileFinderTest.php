@@ -712,8 +712,8 @@ class SnapshotFileFinderTest extends TestCase
         self::assertNull($finder->filesVersion());
     }
 
-    /** The class finder already asks whether it can read each file, every time it is iterated. */
-    public function testLooksAtAFileOnlyWhenAsked(): void
+    /** The class finder asks whether it can read each file, and is told without a second look. */
+    public function testLooksAtEachFileOnceAsItIsOffered(): void
     {
         $this->request();
         $finder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes(), $this->loader);
@@ -722,13 +722,20 @@ class SnapshotFileFinderTest extends TestCase
         self::assertNotNull($version);
 
         unlink($this->directory . '/src/Types/A.php');
-        $files = iterator_to_array($finder->search($this->directory . '/src/*'));
+        $offered = [];
+        FilesystemSpy::during(function () use ($finder, &$offered): void {
+            foreach ($finder->search($this->directory . '/src/*') as $path => $file) {
+                $offered[$path] = [$file->isReadable(), $finder->version()];
+            }
+        });
 
-        self::assertSame($version, $finder->version());
-        self::assertTrue($files[$this->directory . '/src/Types/B.php']->isReadable());
-        self::assertSame($version, $finder->version());
-        self::assertFalse($files[$this->directory . '/src/Types/A.php']->isReadable());
-        self::assertNull($finder->version());
+        self::assertSame([
+            $this->directory . '/src/Link/Linked.php' => [true, $version],
+            $this->directory . '/src/Root.php' => [true, $version],
+            $this->directory . '/src/Types/A.php' => [false, null],
+            $this->directory . '/src/Types/B.php' => [true, null],
+        ], $offered);
+        self::assertSame(array_keys($offered), FilesystemSpy::$statPaths);
     }
 
     /** A name without a dot could be the one of a directory. */

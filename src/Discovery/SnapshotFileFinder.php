@@ -122,10 +122,12 @@ final class SnapshotFileFinder implements FileFinderInterface
             $this->files[$pattern] = $this->filesOf($pattern);
         }
 
-        $onReadabilityChecked = $this->compareReadability(...);
-
         foreach ($this->files[$pattern] as $file) {
-            yield $file => new SnapshotFileInfo($file, $onReadabilityChecked);
+            // A directory that has taken the place of the file is readable too.
+            $isReadable = is_readable($file) && ! is_dir($file);
+            $this->compareReadability($file, $isReadable);
+
+            yield $file => new SnapshotFileInfo($file, $isReadable);
         }
     }
 
