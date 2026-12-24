@@ -38,7 +38,7 @@ use function sprintf;
  * When given {@see ModificationTimes}, make a new one for each schema build: the classes of changed files are then
  * remembered for the life of the instance.
  *
- * @phpstan-type Entry array{dependencies: FilesSnapshot, matching: false}|array{dependencies: FilesSnapshot, matching: true, data: mixed}
+ * @phpstan-type Entry array{data: mixed, dependencies: FilesSnapshot, matching: bool}
  */
 class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
 {
@@ -282,13 +282,14 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
     /**
      * Goes by the real path, as the entry of a class does.
      *
-     * @return array{dependencies: FilesSnapshot, matching: false}
+     * @return Entry
      */
     private function nonMatchingEntry(string $filename): array
     {
         $realPath = realpath($filename);
 
         return [
+            'data' => null,
             'dependencies' => FilesSnapshot::for([$realPath === false ? $filename : $realPath], $this->modificationTimes),
             'matching' => false,
         ];
@@ -298,7 +299,7 @@ class SnapshotClassFinderComputedCache implements ClassFinderComputedCache
      * @param ReflectionClass<object> $classReflection
      * @param callable(ReflectionClass<object>): mixed $map
      *
-     * @return array{dependencies: FilesSnapshot, matching: true, data: mixed}
+     * @return Entry
      */
     private function matchingEntry(ReflectionClass $classReflection, callable $map): array
     {
