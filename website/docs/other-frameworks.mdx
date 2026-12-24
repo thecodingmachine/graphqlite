@@ -133,8 +133,6 @@ This has a few limits:
   to see an edit to such a class.
 - Making a file unreadable does not change its modification time. GraphQLite keeps trying to load its class, which fails,
   until another file is edited, added or deleted.
-- Classes in a directory that PHP cannot read are left out of the schema without an error, until the directory can be read.
-  Prod mode fails instead.
 - A finder passed to `setFinder()` that is not a `ComposerFinder` goes through all of its files on every request, unless it
   implements `VersionedClassFinder`.
 
