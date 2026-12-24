@@ -119,10 +119,15 @@ class SchemaFactoryDevModeTest extends TestCase
         self::assertSame(['foo'], $this->queries());
     }
 
-    /** @param bool $isBuiltBefore Whether the directory could be read by an earlier build */
-    #[TestWith([true])]
-    #[TestWith([false])]
-    public function testUnreadableDirectoryFailsUntilItCanBeRead(bool $isBuiltBefore): void
+    /**
+     * @param string $unreadableDirectory The searched directory, or one inside it
+     * @param bool $isBuiltBefore Whether the directory could be read by an earlier build
+     */
+    #[TestWith(['src', true])]
+    #[TestWith(['src', false])]
+    #[TestWith(['src/Admin', true])]
+    #[TestWith(['src/Admin', false])]
+    public function testUnreadableDirectoryFailsUntilItCanBeRead(string $unreadableDirectory, bool $isBuiltBefore): void
     {
         $this->writeQuery('src', 'foo');
         $this->writeQuery('src/Admin', 'bar', 'Admin');
@@ -131,7 +136,7 @@ class SchemaFactoryDevModeTest extends TestCase
             self::assertSame(['bar', 'foo'], $this->queries());
         }
 
-        $directory = $this->directory . '/src/Admin';
+        $directory = $this->directory . '/' . $unreadableDirectory;
         $this->unreadableDirectory = $directory;
         chmod($directory, 0);
         clearstatcache();
@@ -145,7 +150,7 @@ class SchemaFactoryDevModeTest extends TestCase
                 $this->queries();
                 self::fail('The directory cannot be read, so the schema should have failed.');
             } catch (UnexpectedValueException $exception) {
-                self::assertStringContainsString($directory, $exception->getMessage());
+                self::assertStringContainsString($directory . ')', $exception->getMessage());
             }
         }
 

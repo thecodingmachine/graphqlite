@@ -36,6 +36,7 @@ use function file_exists;
 use function implode;
 use function is_dir;
 use function is_executable;
+use function is_link;
 use function is_readable;
 use function iterator_to_array;
 use function preg_grep;
@@ -411,37 +412,86 @@ class SnapshotFileFinderTest extends TestCase
         self::assertSame([...$files, '/src/Types/New/C.php'], $this->request()[1]);
     }
 
-    /** The default finder finds nothing in it either, and only fails on a directory inside it. */
-    #[TestWith(['/src'])]
-    #[TestWith(['/src/'])]
-    public function testUnreadableSearchedRoot(string $searchedDirectory): void
+    /**
+     * @param list<string> $searchedDirectories
+     * @param string $directory The one that can't be read
+     * @param string $namedDirectory The path the message names it by
+     */
+    #[TestWith([['/src'], '/src', '/src'])]
+    #[TestWith([['/src/'], '/src', '/src'])]
+    #[TestWith([['/src/Link'], '/linked', '/src/Link'])]
+    #[TestWith([['/src/Types', '/src'], '/src/Types', '/src/Types'])]
+    #[TestWith([['/src', '/src/Types/'], '/src/Types', '/src/Types'])]
+    public function testUnreadableSearchedRoot(array $searchedDirectories, string $directory, string $namedDirectory): void
     {
-        $this->loader->setPsr4('SnapshotFileFinderTest\\', $this->directory . $searchedDirectory);
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', array_map(fn (string $path) => $this->directory . $path, $searchedDirectories));
         $before = $this->request();
-        $this->makeUnreadable($this->directory . '/src');
+        self::assertNotNull($before[0]);
 
-        [$version, $files] = $this->request();
+        $this->makeUnreadable($this->directory . $directory);
 
-        self::assertSame([], iterator_to_array((new DefaultFileFinder())->search($this->directory . '/src/*')));
-        self::assertSame([], $files);
-        self::assertNotContains($version, [null, $before[0]]);
-        self::assertSame($version, $this->finder()->filesVersion());
+        for ($i = 0; $i < 2; $i++) {
+            $this->assertFailsOn($namedDirectory, fn () => $this->finder()->filesVersion());
+            $this->assertFailsOn($namedDirectory, fn () => $this->request());
+        }
 
-        $this->makeReadable($this->directory . '/src');
+        $this->makeReadable($this->directory . $directory);
+        self::assertSame($before[0], $this->finder()->filesVersion());
+        self::assertSame($before, $this->request());
+
+        $this->cache->clear();
+        $this->makeUnreadable($this->directory . $directory);
+        $this->assertFailsOn($namedDirectory, fn () => $this->request());
+        $this->assertFailsOn($namedDirectory, fn () => $this->request());
+
+        $this->makeReadable($this->directory . $directory);
         self::assertSame($before, $this->request());
     }
 
-    public function testUnreadableSearchedRootInsideAnotherOne(): void
+    /**
+     * Composer goes on registering a directory that isn't there.
+     *
+     * @param Closure(string): mixed $create
+     */
+    #[DataProvider('searchedRootsWithoutFiles')]
+    public function testSearchedRootThatIsNotADirectory(Closure $create): void
     {
-        $this->loader->setPsr4('SnapshotFileFinderTest\\', [$this->directory . '/src/Types', $this->directory . '/src']);
-        $before = $this->request();
+        $root = $this->directory . '/optional';
+        [, $files] = $this->request();
+        $create($root);
+        $this->loader->addPsr4('SnapshotFileFinderTest\\Optional\\', $root);
 
-        $this->makeUnreadable($this->directory . '/src/Types');
-        $this->assertFailsOn('/src/Types', fn () => $this->finder()->filesVersion());
-        $this->assertFailsOn('/src/Types', fn () => $this->request());
+        [$version, $filesAfter] = $this->request();
+        self::assertNotNull($version);
+        self::assertSame($files, $filesAfter);
+        self::assertSame($version, $this->finder()->filesVersion());
 
-        $this->makeReadable($this->directory . '/src/Types');
-        self::assertSame($before, $this->request());
+        if (file_exists($root) || is_link($root)) {
+            unlink($root);
+        }
+
+        mkdir($root);
+        file_put_contents($root . '/C.php', '<?php');
+        $this->makeUnreadable($root);
+        $this->assertFailsOn('/optional', fn () => $this->finder()->filesVersion());
+        $this->assertFailsOn('/optional', fn () => $this->request());
+
+        $this->makeReadable($root);
+        self::assertSame(['/optional/C.php', ...$files], $this->request()[1]);
+    }
+
+    /** @return iterable<string, array{Closure(string): mixed}> */
+    public static function searchedRootsWithoutFiles(): iterable
+    {
+        yield 'missing' => [static fn (string $root) => null];
+        yield 'file' => [static fn (string $root) => file_put_contents($root, '')];
+        yield 'unreadable file' => [
+            static function (string $root): void {
+                file_put_contents($root, '');
+                chmod($root, 0);
+            },
+        ];
+        yield 'dangling link' => [static fn (string $root) => symlink($root . '/missing', $root)];
     }
 
     public function testFileReplacedByUnreadableSearchedRootInsideAnotherOne(): void
@@ -459,10 +509,14 @@ class SnapshotFileFinderTest extends TestCase
         $this->assertFailsOn('/src/Types/Later', fn () => $this->request());
     }
 
-    #[TestWith(['Empty'])]
-    #[TestWith(['With.Dot'])]
-    public function testUnreadableDirectoryInsideOneThatCanOnlyBeListed(string $name): void
+    /** @param string $searchedDirectory The one that can only be listed, or one that it is inside of */
+    #[TestWith(['Empty', '/src'])]
+    #[TestWith(['With.Dot', '/src'])]
+    #[TestWith(['Empty', '/src/Types'])]
+    #[TestWith(['With.Dot', '/src/Types'])]
+    public function testUnreadableDirectoryInsideOneThatCanOnlyBeListed(string $name, string $searchedDirectory): void
     {
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', $this->directory . $searchedDirectory);
         $directory = $this->directory . '/src/Types';
         rename($directory . '/Empty', $directory . '/' . $name);
         $before = $this->request();
@@ -483,18 +537,24 @@ class SnapshotFileFinderTest extends TestCase
         self::assertSame($before, $this->request());
     }
 
-    /** The default finder doesn't fail on these either. */
-    #[TestWith(['/linked'])]
+    /**
+     * The default finder doesn't fail on it either, as it holds no directory that would be searched.
+     *
+     * @param string $searchedDirectory One that it is inside of, or that leads to it
+     */
     #[TestWith(['/src'])]
-    public function testDirectoryThatCanOnlyBeListed(string $directory): void
+    #[TestWith(['/src/Link'])]
+    public function testDirectoryThatCanOnlyBeListed(string $searchedDirectory): void
     {
+        $directory = '/linked';
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', $this->directory . $searchedDirectory);
         file_put_contents($this->directory . '/linked/LICENSE', '');
         mkdir($this->directory . '/linked/.hidden');
         $before = $this->request();
         $this->makeListable($this->directory . $directory);
 
         for ($i = 0; $i < 2; $i++) {
-            iterator_to_array((new DefaultFileFinder())->search($this->directory . '/src/*'));
+            iterator_to_array((new DefaultFileFinder())->search($this->directory . $searchedDirectory . '/*'));
             self::assertNotSame($before[0], $this->request()[0]);
 
             $this->cache->clear();
@@ -520,9 +580,16 @@ class SnapshotFileFinderTest extends TestCase
         self::assertSame($before[0], $this->finder()->filesVersion());
     }
 
-    /** A shared filesystem may do so for a moment, while opening the directory already fails. */
-    public function testDeletedDirectoryThatIsStillSaidToExist(): void
+    /**
+     * A shared filesystem may do so for a moment, while opening the directory already fails.
+     *
+     * @param list<string> $searchedDirectories
+     */
+    #[TestWith([['/src']])]
+    #[TestWith([['/src/Types', '/src']])]
+    public function testDeletedDirectoryThatIsStillSaidToExist(array $searchedDirectories): void
     {
+        $this->loader->setPsr4('SnapshotFileFinderTest\\', array_map(fn (string $path) => $this->directory . $path, $searchedDirectories));
         $this->request();
         $path = $this->directory . '/src/Types';
         $stat = stat($path);

@@ -44,6 +44,8 @@ use const SORT_STRING;
  * The names are compared rather than the modification time of the directory, which a filesystem shared with a container
  * can keep reporting as unchanged for minutes.
  *
+ * It also fails on a searched directory that PHP isn't allowed to read, where the default finder finds nothing.
+ *
  * Make a new one for each schema build: each directory is read once, then the list stays the same for the life of the
  * instance.
  *
@@ -288,15 +290,10 @@ final class SnapshotFileFinder implements FileFinderInterface
             return true;
         }
 
-        try {
-            foreach ($record['directories'] as $directory => $names) {
-                if ($names !== $this->names($directory)) {
-                    return true;
-                }
+        foreach ($record['directories'] as $directory => $names) {
+            if ($names !== $this->names($directory)) {
+                return true;
             }
-        } catch (UnexpectedValueException) {
-            // Making the list again fails too, unless it is a searched directory that isn't inside another one.
-            return true;
         }
 
         return false;
@@ -320,20 +317,24 @@ final class SnapshotFileFinder implements FileFinderInterface
         $root = dirname($pattern);
         $this->realPaths[$root] = realpath($root);
 
-        return $this->filesIn($root, $this->namesInRoot($root));
+        return $this->filesIn($root);
     }
 
     /**
      * Goes by the names that are stored with the files, and never asks whether a file still exists. A shared filesystem
      * may go on saying that it does for a moment after it was deleted.
      *
-     * @param Names $names
-     *
      * @return list<string>
      */
-    private function filesIn(string $directory, array|false $names): array
+    private function filesIn(string $directory): array
     {
         $files = [];
+        $names = $this->names($directory);
+
+        if ($names !== false && ! is_executable($directory) && is_readable($directory)) {
+            $this->failOnSubdirectory($directory);
+        }
+
         $this->directories[$directory] = $names;
 
         foreach ($names === false ? [] : $names as $name) {
@@ -364,13 +365,7 @@ final class SnapshotFileFinder implements FileFinderInterface
                 continue;
             }
 
-            $namesInside = $this->names($path);
-
-            if ($namesInside !== false && ! is_executable($path) && is_readable($path)) {
-                $this->failOnSubdirectory($path);
-            }
-
-            array_push($files, ...$this->filesIn($path, $namesInside));
+            array_push($files, ...$this->filesIn($path));
         }
 
         return $files;
@@ -392,21 +387,6 @@ final class SnapshotFileFinder implements FileFinderInterface
             }
 
             $entries->getChildren();
-        }
-    }
-
-    /**
-     * Same as {@see names()} for a searched directory, but false when PHP isn't allowed to read it. The default finder
-     * finds nothing there either, and only fails on the directories inside it.
-     *
-     * @return Names
-     */
-    private function namesInRoot(string $directory): array|false
-    {
-        try {
-            return $this->names($directory);
-        } catch (UnexpectedValueException) {
-            return false;
         }
     }
 
