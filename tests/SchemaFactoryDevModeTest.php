@@ -160,6 +160,42 @@ class SchemaFactoryDevModeTest extends TestCase
         self::assertSame(['bar', 'foo'], $this->queries());
     }
 
+    /** @param int $fileMode Whether PHP could read the file that the directory takes the place of */
+    #[TestWith([0644])]
+    #[TestWith([0])]
+    public function testFileReplacedByAnUnreadableDirectoryOfTheSameName(int $fileMode): void
+    {
+        $path = $this->directory . '/src/Bar.php';
+        $this->writeQuery('src', 'foo');
+        $this->writeQuery('src', 'bar');
+        chmod($path, $fileMode);
+        $this->queries();
+
+        unlink($path);
+        mkdir($path);
+        $this->unreadableDirectory = $path;
+        chmod($path, 0);
+        clearstatcache();
+
+        if (is_readable($path)) {
+            self::markTestSkipped('This user can read any directory.');
+        }
+
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $this->queries();
+                self::fail('The directory cannot be read, so the schema should have failed.');
+            } catch (UnexpectedValueException $exception) {
+                self::assertStringContainsString($path . ')', $exception->getMessage());
+            }
+        }
+
+        chmod($path, 0755);
+
+        self::assertSame(['foo'], $this->queries());
+        self::assertSame(['foo'], $this->queries());
+    }
+
     public function testProdModeStoresNoFileList(): void
     {
         $this->writeQuery('src', 'foo');

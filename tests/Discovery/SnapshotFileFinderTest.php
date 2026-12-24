@@ -779,7 +779,10 @@ class SnapshotFileFinderTest extends TestCase
         self::assertNull($finder->filesVersion());
     }
 
-    /** The class finder asks whether it can read each file, and is told without a second look. */
+    /**
+     * The class finder asks whether it can read each file, and is told without a second look. PHP remembers nothing
+     * about a missing file, so asking whether a directory has taken its place looks again.
+     */
     public function testLooksAtEachFileOnceAsItIsOffered(): void
     {
         $this->request();
@@ -802,7 +805,13 @@ class SnapshotFileFinderTest extends TestCase
             $this->directory . '/src/Types/A.php' => [false, null],
             $this->directory . '/src/Types/B.php' => [true, null],
         ], $offered);
-        self::assertSame(array_keys($offered), FilesystemSpy::$statPaths);
+        self::assertSame([
+            $this->directory . '/src/Link/Linked.php',
+            $this->directory . '/src/Root.php',
+            $this->directory . '/src/Types/A.php',
+            $this->directory . '/src/Types/A.php',
+            $this->directory . '/src/Types/B.php',
+        ], FilesystemSpy::$statPaths);
     }
 
     /** A name without a dot could be the one of a directory. */

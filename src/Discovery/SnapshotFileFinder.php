@@ -125,8 +125,14 @@ final class SnapshotFileFinder implements FileFinderInterface
         }
 
         foreach ($this->files[$pattern] as $file) {
-            // A directory that has taken the place of the file is readable too.
-            $isReadable = is_readable($file) && ! is_dir($file);
+            $isReadable = is_readable($file);
+
+            // A directory may have taken the place of the file. Asking for its names fails when it can't be read.
+            if (is_dir($file)) {
+                $this->names($file);
+                $isReadable = false;
+            }
+
             $this->compareReadability($file, $isReadable);
 
             yield $file => new SnapshotFileInfo($file, $isReadable);
@@ -274,7 +280,8 @@ final class SnapshotFileFinder implements FileFinderInterface
     private function isStale(array $record): bool
     {
         foreach (array_keys($record['unreadableFiles']) as $file) {
-            if (is_readable($file)) {
+            // A directory that has taken the place of the file may be unreadable too, which making the list again fails on.
+            if (is_readable($file) || is_dir($file)) {
                 return true;
             }
         }
