@@ -44,12 +44,32 @@ class MyController
 }
 ```
 
-Of course, you need to use a GraphQL client that is compatible with multipart requests. See [jaydenseric/graphql-multipart-request-spec](https://github.com/jaydenseric/graphql-multipart-request-spec#client) for a list of compatible clients.
+## Uploading a file from a client
 
-The GraphQL client must send the file using the Upload type.
+The `saveDocument` mutation above takes a name and an `Upload!` variable. Since it returns a
+`Document`, select the fields you need. This example selects only the object's type name.
 
 ```graphql
-mutation upload($file: Upload!) {
-    upload(file: $file)
+mutation SaveDocument($name: String!, $file: Upload!) {
+    saveDocument(name: $name, file: $file) {
+        __typename
+    }
 }
 ```
+
+To try it with curl, put a file named `report.pdf` in the current directory and replace the URL
+with your GraphQL endpoint.
+
+```bash
+curl http://localhost:8000/graphql \
+  -F 'operations={"query":"mutation SaveDocument($name: String!, $file: Upload!) { saveDocument(name: $name, file: $file) { __typename } }","variables":{"name":"Report","file":null}}' \
+  -F 'map={"0":["variables.file"]}' \
+  -F '0=@report.pdf'
+```
+
+Send the multipart fields in this order. The `operations` field leaves a `null` placeholder for
+the file. The `map` field tells the upload middleware to replace `variables.file` with the file
+from part `0`. The final field sends the file itself. Let curl set the multipart boundary.
+
+You can also use a [GraphQL client with multipart support](https://github.com/jaydenseric/graphql-multipart-request-spec#client)
+to construct the request for you.
