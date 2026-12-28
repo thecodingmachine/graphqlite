@@ -814,6 +814,26 @@ class SnapshotFileFinderTest extends TestCase
         ], FilesystemSpy::$statPaths);
     }
 
+    /** A build goes through the finder once for each thing it looks for in the classes. */
+    public function testLooksAtEachFileOncePerBuild(): void
+    {
+        $this->request();
+        $finder = new SnapshotFileFinder($this->cache, 'hash', new ModificationTimes(), $this->loader);
+        $finder->version();
+        $search = fn (): array => array_map(
+            static fn (SnapshotFileInfo $file): bool => $file->isReadable(),
+            iterator_to_array($finder->search($this->directory . '/src/*')),
+        );
+
+        $readable = FilesystemSpy::during($search);
+
+        self::assertCount(4, $readable);
+        self::assertSame(array_keys($readable), FilesystemSpy::$statPaths);
+
+        self::assertSame($readable, FilesystemSpy::during($search));
+        self::assertSame([], FilesystemSpy::$statPaths);
+    }
+
     /** A name without a dot could be the one of a directory. */
     #[TestWith(['secret.txt'])]
     #[TestWith(['LICENSE'])]

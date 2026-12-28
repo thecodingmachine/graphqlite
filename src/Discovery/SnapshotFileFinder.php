@@ -46,8 +46,8 @@ use const SORT_STRING;
  *
  * It also fails on a searched directory that PHP isn't allowed to read, where the default finder finds nothing.
  *
- * Make a new one for each schema build: each directory is read once, then the list stays the same for the life of the
- * instance.
+ * Make a new one for each schema build: each directory is read once and each file is looked at once, then both stay the
+ * same for the life of the instance.
  *
  * Only patterns of the form `directory/*` are supported, the only ones the class finder searches for.
  *
@@ -104,6 +104,9 @@ final class SnapshotFileFinder implements FileFinderInterface
     /** Whether a file turned out to have gone, or to have become readable or unreadable, since the list was made */
     private bool $isOutdated = false;
 
+    /** @var array<string, bool> Whether each file can be read. A build goes through the finder several times. */
+    private array $readableFiles = [];
+
     /** @param ClassLoader $loader The one the class finder searches, which Composer doesn't list without a vendor directory */
     public function __construct(
         private readonly CacheInterface $cache,
@@ -125,13 +128,7 @@ final class SnapshotFileFinder implements FileFinderInterface
         }
 
         foreach ($this->files[$pattern] as $file) {
-            $isReadable = is_readable($file);
-
-            // A directory may have taken the place of the file. Asking for its names fails when it can't be read.
-            if (is_dir($file)) {
-                $this->names($file);
-                $isReadable = false;
-            }
+            $isReadable = $this->readableFiles[$file] ??= $this->isReadableFile($file);
 
             $this->compareReadability($file, $isReadable);
 
@@ -146,8 +143,8 @@ final class SnapshotFileFinder implements FileFinderInterface
      * when a file turns out to have gone or become unreadable since the list was made, or when an autoload map could
      * still change without being noticed.
      *
-     * A listed file that becomes unreadable changes no name. It is still offered until the finder has been iterated
-     * again, and loading its class fails.
+     * A listed file that becomes unreadable changes no name. It is still offered until the finder of a later build has
+     * been iterated, and loading its class fails.
      */
     public function version(): string|null
     {
@@ -446,6 +443,20 @@ final class SnapshotFileFinder implements FileFinderInterface
 
         // In this order, as the filesystem may notice in between that the directory has gone.
         return ! is_readable($path) && is_dir($path);
+    }
+
+    private function isReadableFile(string $file): bool
+    {
+        $isReadable = is_readable($file);
+
+        // A directory may have taken the place of the file. Asking for its names fails when it can't be read.
+        if (is_dir($file)) {
+            $this->names($file);
+
+            return false;
+        }
+
+        return $isReadable;
     }
 
     private function compareReadability(string $file, bool $isReadable): void
