@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TheCodingMachine\GraphQLite\Types;
 
 use ArgumentCountError;
+use GraphQL\Type\Definition\InputObjectField;
 use GraphQL\Type\Definition\ResolveInfo;
 use ReflectionClass;
 use TheCodingMachine\GraphQLite\FailedResolvingInputType;
@@ -15,6 +16,8 @@ use function array_key_exists;
 
 /**
  * A class that maps input described by class to the GraphQL input object.
+ *
+ * @phpstan-import-type InputObjectFieldConfig from InputObjectField
  */
 class InputType extends MutableInputObjectType implements ResolvableMutableInputInterface
 {
@@ -22,6 +25,8 @@ class InputType extends MutableInputObjectType implements ResolvableMutableInput
     private array $constructorInputFields = [];
     /** @var InputField[] */
     private array $inputFields = [];
+    /** @var list<InputObjectFieldConfig>|null */
+    private array|null $fieldConfigs = null;
 
     /** @param class-string<object> $className */
     public function __construct(
@@ -38,6 +43,11 @@ class InputType extends MutableInputObjectType implements ResolvableMutableInput
         }
 
         $fields = function () use ($isUpdate, $inputName, $className, $fieldsBuilder) {
+            // webonyx calls this again from assertValid(), and a second pass would list every field twice.
+            if ($this->fieldConfigs !== null) {
+                return $this->fieldConfigs;
+            }
+
             $inputFields = $fieldsBuilder->getInputFields($className, $inputName, $isUpdate);
 
             $fieldConfigs = [];
@@ -50,7 +60,8 @@ class InputType extends MutableInputObjectType implements ResolvableMutableInput
 
                 $fieldConfigs[] = $field->config;
             }
-            return $fieldConfigs;
+
+            return $this->fieldConfigs = $fieldConfigs;
         };
 
         $fields = $fields->bindTo($this);
